@@ -68,6 +68,7 @@ export const MASTER_SATKER_LIST: MasterSatker[] = [
     upgLevel: 'UPG Tingkat 1',
     kodeSatker: 1,
     namaSatker: 'Badan Pengawasan',
+    wilayah: 'Tingkat Pusat',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 1', 2),
@@ -75,18 +76,21 @@ export const MASTER_SATKER_LIST: MasterSatker[] = [
     kodeSatker: 2,
     namaSatker:
       'Badan Strategi Kebijakan dan Pendidikan dan Pelatihan Hukum dan Peradilan',
+    wilayah: 'Tingkat Pusat',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 1', 3),
     upgLevel: 'UPG Tingkat 1',
     kodeSatker: 3,
     namaSatker: 'Badan Urusan Administrasi',
+    wilayah: 'Tingkat Pusat',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 1', 4),
     upgLevel: 'UPG Tingkat 1',
     kodeSatker: 4,
     namaSatker: 'Direktorat Jenderal Badan Peradilan Agama',
+    wilayah: 'Tingkat Pusat',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 1', 5),
@@ -94,96 +98,525 @@ export const MASTER_SATKER_LIST: MasterSatker[] = [
     kodeSatker: 5,
     namaSatker:
       'Direktorat Jenderal Badan Peradilan Militer dan Peradilan Tata Usaha Negara',
+    wilayah: 'Tingkat Pusat',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 1', 6),
     upgLevel: 'UPG Tingkat 1',
     kodeSatker: 6,
     namaSatker: 'Direktorat Jenderal Badan Peradilan Umum',
+    wilayah: 'Tingkat Pusat',
   },
 
-  // UPG TINGKAT 2 (Kode 1..6)
+  // UPG TINGKAT 2 (Kode 1..8)
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 7),
+    upgLevel: 'UPG Tingkat 2',
+    kodeSatker: 7,
+    namaSatker: 'Pengadilan Tinggi Kupang',
+    wilayah: 'Wilayah Kupang / NTT',
+  },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 1),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 1,
     namaSatker: 'Pengadilan Tinggi Ambon',
+    wilayah: 'Wilayah Ambon / Maluku',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 2),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 2,
     namaSatker: 'Pengadilan Tinggi Aceh',
+    wilayah: 'Wilayah Aceh',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 3),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 3,
     namaSatker: 'Pengadilan Tinggi Jakarta',
+    wilayah: 'Wilayah DKI Jakarta',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 4),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 4,
     namaSatker: 'Pengadilan Tinggi Jawa Tengah',
+    wilayah: 'Wilayah Jawa Tengah',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 5),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 5,
     namaSatker: 'Pengadilan Tinggi Surabaya',
+    wilayah: 'Wilayah Jawa Timur',
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 6),
     upgLevel: 'UPG Tingkat 2',
     kodeSatker: 6,
     namaSatker: 'Pengadilan Tinggi Yogyakarta',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 2', 8),
+    upgLevel: 'UPG Tingkat 2',
+    kodeSatker: 8,
+    namaSatker: 'Pengadilan Tinggi Bandung',
+    wilayah: 'Wilayah Jawa Barat',
   },
 
-  // UPG TINGKAT 3 (Kode 1..7)
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Kupang (NTT)
   {
-    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 1),
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 8),
     upgLevel: 'UPG Tingkat 3',
-    kodeSatker: 1,
-    namaSatker: 'Pengadilan Negeri Bandung',
+    kodeSatker: 8,
+    namaSatker: 'Pengadilan Negeri Kupang',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
   },
   {
-    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 2),
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 9),
     upgLevel: 'UPG Tingkat 3',
-    kodeSatker: 2,
-    namaSatker: 'Pengadilan Negeri Bantul',
+    kodeSatker: 9,
+    namaSatker: 'Pengadilan Negeri Oelamasi',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
   },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 10),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 10,
+    namaSatker: 'Pengadilan Agama Atambua',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 11),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 11,
+    namaSatker: 'Pengadilan Negeri Atambua',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 12),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 12,
+    namaSatker: 'Pengadilan Agama Kupang',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 13),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 13,
+    namaSatker: 'Pengadilan Negeri Soe',
+    wilayah: 'Wilayah Kupang / NTT',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 7),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Ambon (Maluku)
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 14),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 14,
+    namaSatker: 'Pengadilan Negeri Ambon',
+    wilayah: 'Wilayah Ambon / Maluku',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 1),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 15),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 15,
+    namaSatker: 'Pengadilan Agama Ambon',
+    wilayah: 'Wilayah Ambon / Maluku',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 1),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 16),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 16,
+    namaSatker: 'Pengadilan Negeri Tual',
+    wilayah: 'Wilayah Ambon / Maluku',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 1),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 38),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 38,
+    namaSatker: 'Pengadilan Negeri Masohi',
+    wilayah: 'Wilayah Ambon / Maluku',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 1),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 39),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 39,
+    namaSatker: 'Pengadilan Agama Tual',
+    wilayah: 'Wilayah Ambon / Maluku',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 1),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Aceh
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 17),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 17,
+    namaSatker: 'Pengadilan Negeri Banda Aceh',
+    wilayah: 'Wilayah Aceh',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 2),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 18),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 18,
+    namaSatker: "Mahkamah Syar'iyah Banda Aceh",
+    wilayah: 'Wilayah Aceh',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 2),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 19),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 19,
+    namaSatker: 'Pengadilan Negeri Sabang',
+    wilayah: 'Wilayah Aceh',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 2),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 40),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 40,
+    namaSatker: 'Pengadilan Negeri Lhokseumawe',
+    wilayah: 'Wilayah Aceh',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 2),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 41),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 41,
+    namaSatker: "Mahkamah Syar'iyah Lhokseumawe",
+    wilayah: 'Wilayah Aceh',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 2),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Jakarta (DKI Jakarta)
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 3),
     upgLevel: 'UPG Tingkat 3',
     kodeSatker: 3,
     namaSatker: 'Pengadilan Negeri Jakarta Pusat',
-  },
-  {
-    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 4),
-    upgLevel: 'UPG Tingkat 3',
-    kodeSatker: 4,
-    namaSatker: 'Pengadilan Agama Semarang',
+    wilayah: 'Wilayah DKI Jakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 3),
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 5),
     upgLevel: 'UPG Tingkat 3',
     kodeSatker: 5,
     namaSatker: 'Pengadilan Agama Jakarta Pusat',
+    wilayah: 'Wilayah DKI Jakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 3),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 20),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 20,
+    namaSatker: 'Pengadilan Negeri Jakarta Selatan',
+    wilayah: 'Wilayah DKI Jakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 3),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 30),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 30,
+    namaSatker: 'Pengadilan Negeri Jakarta Barat',
+    wilayah: 'Wilayah DKI Jakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 3),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 31),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 31,
+    namaSatker: 'Pengadilan Agama Jakarta Selatan',
+    wilayah: 'Wilayah DKI Jakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 3),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Jawa Tengah
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 4),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 4,
+    namaSatker: 'Pengadilan Agama Semarang',
+    wilayah: 'Wilayah Jawa Tengah',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 4),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 21),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 21,
+    namaSatker: 'Pengadilan Negeri Semarang',
+    wilayah: 'Wilayah Jawa Tengah',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 4),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 22),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 22,
+    namaSatker: 'Pengadilan Negeri Surakarta',
+    wilayah: 'Wilayah Jawa Tengah',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 4),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 34),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 34,
+    namaSatker: 'Pengadilan Negeri Purwokerto',
+    wilayah: 'Wilayah Jawa Tengah',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 4),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 35),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 35,
+    namaSatker: 'Pengadilan Agama Surakarta',
+    wilayah: 'Wilayah Jawa Tengah',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 4),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Surabaya (Jawa Timur)
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 7),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 7,
+    namaSatker: 'Pengadilan Militer III-10 Surabaya',
+    wilayah: 'Wilayah Jawa Timur',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 5),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 23),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 23,
+    namaSatker: 'Pengadilan Negeri Surabaya',
+    wilayah: 'Wilayah Jawa Timur',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 5),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 24),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 24,
+    namaSatker: 'Pengadilan Agama Surabaya',
+    wilayah: 'Wilayah Jawa Timur',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 5),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 36),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 36,
+    namaSatker: 'Pengadilan Negeri Malang',
+    wilayah: 'Wilayah Jawa Timur',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 5),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 37),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 37,
+    namaSatker: 'Pengadilan Agama Malang',
+    wilayah: 'Wilayah Jawa Timur',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 5),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Yogyakarta (D.I. Yogyakarta)
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 2),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 2,
+    namaSatker: 'Pengadilan Negeri Bantul',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 6),
   },
   {
     uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 6),
     upgLevel: 'UPG Tingkat 3',
     kodeSatker: 6,
     namaSatker: 'Pengadilan Tata Usaha Negara Yogyakarta',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 6),
   },
   {
-    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 7),
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 25),
     upgLevel: 'UPG Tingkat 3',
-    kodeSatker: 7,
-    namaSatker: 'Pengadilan Militer III-10 Surabaya',
+    kodeSatker: 25,
+    namaSatker: 'Pengadilan Negeri Yogyakarta',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 6),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 32),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 32,
+    namaSatker: 'Pengadilan Negeri Sleman',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 6),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 33),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 33,
+    namaSatker: 'Pengadilan Agama Yogyakarta',
+    wilayah: 'Wilayah D.I. Yogyakarta',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 6),
+  },
+
+  // UPG TINGKAT 3 — Wilayah Pengadilan Tinggi Bandung (Jawa Barat)
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 1),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 1,
+    namaSatker: 'Pengadilan Negeri Bandung',
+    wilayah: 'Wilayah Jawa Barat',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 8),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 26),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 26,
+    namaSatker: 'Pengadilan Agama Bandung',
+    wilayah: 'Wilayah Jawa Barat',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 8),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 27),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 27,
+    namaSatker: 'Pengadilan Negeri Bekasi',
+    wilayah: 'Wilayah Jawa Barat',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 8),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 28),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 28,
+    namaSatker: 'Pengadilan Negeri Bogor',
+    wilayah: 'Wilayah Jawa Barat',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 8),
+  },
+  {
+    uniqueId: makeSatkerUniqueId('UPG Tingkat 3', 29),
+    upgLevel: 'UPG Tingkat 3',
+    kodeSatker: 29,
+    namaSatker: 'Pengadilan Agama Cimahi',
+    wilayah: 'Wilayah Jawa Barat',
+    parentSatkerId: makeSatkerUniqueId('UPG Tingkat 2', 8),
   },
 ];
+
+export const UPG_TINGKAT_2_LIST: MasterSatker[] = MASTER_SATKER_LIST.filter(
+  (s) => s.upgLevel === 'UPG Tingkat 2'
+);
+
+export const DEFAULT_UPG2_SATKER_ID = makeSatkerUniqueId('UPG Tingkat 2', 7); // Pengadilan Tinggi Kupang
+
+export function getParentUpg2Satker(
+  satker: MasterSatker
+): MasterSatker | undefined {
+  if (!satker.parentSatkerId) return undefined;
+  return MASTER_SATKER_LIST.find((s) => s.uniqueId === satker.parentSatkerId);
+}
+
+export function getChildSatkersByUpg2(upg2UniqueId: string): MasterSatker[] {
+  return MASTER_SATKER_LIST.filter(
+    (s) => s.upgLevel === 'UPG Tingkat 3' && s.parentSatkerId === upg2UniqueId
+  );
+}
+
+const REGION_SEED_TEMPLATES: {
+  progress: number;
+  status: KupangSatkerStatus;
+}[] = [
+  { progress: 100, status: 'Selesai Evaluasi' },
+  { progress: 80, status: 'Proses Audit' },
+  { progress: 100, status: 'Selesai Evaluasi' },
+  { progress: 60, status: 'Proses Audit' },
+  { progress: 40, status: 'Belum Diperiksa' },
+];
+
+export function getWilayahSatkersForUpg2(
+  upg2UniqueId: string
+): KupangWilayahSatker[] {
+  if (upg2UniqueId === DEFAULT_UPG2_SATKER_ID) {
+    return KUPANG_WILAYAH_SATKERS;
+  }
+
+  const parentUpg2 =
+    UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === upg2UniqueId) ??
+    UPG_TINGKAT_2_LIST[0];
+  const children = getChildSatkersByUpg2(parentUpg2.uniqueId);
+
+  const childRows: KupangWilayahSatker[] = children.map((sat, idx) => {
+    const tpl = REGION_SEED_TEMPLATES[idx % REGION_SEED_TEMPLATES.length];
+    return {
+      no: `1.${idx + 1}`,
+      uniqueId: sat.uniqueId,
+      kodeSatker: sat.kodeSatker,
+      namaSatker: sat.namaSatker,
+      jenis: 'Tingkat I',
+      upgLevel: 'UPG Tingkat 3',
+      defaultProgress: tpl.progress,
+      defaultStatus: tpl.status,
+    };
+  });
+
+  const avgProgress =
+    childRows.length > 0
+      ? Math.round(
+          childRows.reduce((sum, r) => sum + r.defaultProgress, 0) /
+            childRows.length
+        )
+      : 0;
+
+  const parentRow: KupangWilayahSatker = {
+    no: '1',
+    uniqueId: parentUpg2.uniqueId,
+    kodeSatker: parentUpg2.kodeSatker,
+    namaSatker: parentUpg2.namaSatker,
+    jenis: 'Tingkat II',
+    upgLevel: 'UPG Tingkat 2',
+    isParent: true,
+    defaultProgress: avgProgress,
+    defaultStatus: avgProgress >= 100 ? 'Selesai Evaluasi' : 'Proses Audit',
+  };
+
+  return [parentRow, ...childRows];
+}
+
+export function computeWilayahBaselineSummary(
+  satkers: KupangWilayahSatker[],
+  upg2UniqueId: string
+) {
+  if (upg2UniqueId === DEFAULT_UPG2_SATKER_ID) {
+    return KUPANG_BASELINE_SUMMARY;
+  }
+  const totalSatker = satkers.length;
+  const selesaiEvaluasi = satkers.filter(
+    (s) => s.defaultStatus === 'Selesai Evaluasi'
+  ).length;
+  const prosesAudit = satkers.filter(
+    (s) => s.defaultStatus === 'Proses Audit'
+  ).length;
+  const belumDiperiksa = satkers.filter(
+    (s) => s.defaultStatus === 'Belum Diperiksa'
+  ).length;
+  const progresWilayah =
+    totalSatker > 0 ? Math.round((selesaiEvaluasi / totalSatker) * 100) : 0;
+  return {
+    totalSatker,
+    selesaiEvaluasi,
+    prosesAudit,
+    belumDiperiksa,
+    progresWilayah,
+  };
+}
 
 export const RISK_CONTROL_LIBRARY: RiskLibraryItem[] = [
   {
@@ -1484,7 +1917,8 @@ export function exportKupangRekapExcel(
     prosesAudit: number;
     belumDiperiksa: number;
     progresWilayah: number;
-  }
+  },
+  wilayahNama = 'Pengadilan Tinggi Kupang'
 ) {
   const escapeHtml = (str: string) =>
     str
@@ -1513,7 +1947,7 @@ export function exportKupangRekapExcel(
     <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
       <tr>
         <th colspan="5" style="background:#1762b5;color:#ffffff;font-size:14px;text-align:left;">
-          REKAPITULASI MONITORING & EVALUASI (MONEV) PPG – WILAYAH PENGADILAN TINGGI KUPANG (${escapeHtml(year)})
+          REKAPITULASI MONITORING & EVALUASI (MONEV) PPG – WILAYAH ${escapeHtml(wilayahNama.toUpperCase())} (${escapeHtml(year)})
         </th>
       </tr>
       <tr>
@@ -1540,7 +1974,7 @@ export function exportKupangRekapExcel(
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `Rekap_Monev_PPG_PT_Kupang_${year}.xls`;
+  anchor.download = `Rekap_Monev_PPG_${wilayahNama.replace(/\s+/g, '_')}_${year}.xls`;
   anchor.click();
   URL.revokeObjectURL(url);
 }

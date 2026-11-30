@@ -12,10 +12,13 @@ import { PengawasanRegulerPage } from './components/pages/PengawasanRegulerPage'
 import { PenilaianRisikoPage } from './components/pages/PenilaianRisikoPage';
 import {
   createDefaultRiskMatrix,
+  DEFAULT_UPG2_SATKER_ID,
+  getParentUpg2Satker,
   INITIAL_AUDIT_KINERJA,
   INITIAL_PENGAWASAN_REGULER,
   MASTER_SATKER_LIST,
   PAGE_META,
+  UPG_TINGKAT_2_LIST,
 } from './data/ppgData';
 import {
   AnnualEvalSatkerRecord,
@@ -23,6 +26,8 @@ import {
   MonevSatkerRecord,
   PageId,
   PengawasanRegulerItem,
+  QuarterPeriod,
+  RiskActivityMode,
   RiskAssessmentRecord,
   RiskMatrixConfig,
   UserRole,
@@ -34,12 +39,15 @@ interface PersistedState {
   year: string;
   userRole: UserRole;
   activeSatkerId: string;
+  activeUpg2Id: string;
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
   monevRecords: Record<string, MonevSatkerRecord>;
   annualRecords: Record<string, AnnualEvalSatkerRecord>;
   pengawasanReguler: PengawasanRegulerItem[];
   auditKinerja: AuditKinerjaItem[];
+  riskActivityMode: RiskActivityMode;
+  riskMonitoringQuarter: QuarterPeriod;
 }
 
 const DEFAULT_SATKER_ID =
@@ -67,12 +75,15 @@ function loadInitialState(): PersistedState {
     year: '2026',
     userRole: 'Evaluator (UPG Tingkat 2)',
     activeSatkerId: DEFAULT_SATKER_ID,
+    activeUpg2Id: DEFAULT_UPG2_SATKER_ID,
     assessments: [],
     riskMatrix: createDefaultRiskMatrix(),
     monevRecords: {},
     annualRecords: {},
     pengawasanReguler: INITIAL_PENGAWASAN_REGULER,
     auditKinerja: INITIAL_AUDIT_KINERJA,
+    riskActivityMode: 'Monitoring',
+    riskMonitoringQuarter: 'Triwulan I',
   };
 
   try {
@@ -84,10 +95,16 @@ function loadInitialState(): PersistedState {
     )
       ? (parsed.activeSatkerId as string)
       : fallback.activeSatkerId;
+    const validUpg2Id = UPG_TINGKAT_2_LIST.some(
+      (s) => s.uniqueId === parsed.activeUpg2Id
+    )
+      ? (parsed.activeUpg2Id as string)
+      : fallback.activeUpg2Id;
     return {
       year: parsed.year || '2026',
       userRole: normalizeUserRole(parsed.userRole),
       activeSatkerId: validSatkerId,
+      activeUpg2Id: validUpg2Id,
       assessments: Array.isArray(parsed.assessments) ? parsed.assessments : [],
       riskMatrix: parsed.riskMatrix?.grid?.['5-5']
         ? parsed.riskMatrix
@@ -100,6 +117,15 @@ function loadInitialState(): PersistedState {
       auditKinerja: Array.isArray(parsed.auditKinerja)
         ? parsed.auditKinerja
         : fallback.auditKinerja,
+      riskActivityMode:
+        parsed.riskActivityMode === 'Evaluasi' ? 'Evaluasi' : 'Monitoring',
+      riskMonitoringQuarter:
+        parsed.riskMonitoringQuarter === 'Triwulan I' ||
+        parsed.riskMonitoringQuarter === 'Triwulan II' ||
+        parsed.riskMonitoringQuarter === 'Triwulan III' ||
+        parsed.riskMonitoringQuarter === 'Triwulan IV'
+          ? parsed.riskMonitoringQuarter
+          : fallback.riskMonitoringQuarter,
     };
   } catch {
     return fallback;
@@ -111,6 +137,9 @@ export default function App() {
   const [userRole, setUserRole] = useState<UserRole>(initial.userRole);
   const [activeSatkerId, setActiveSatkerId] = useState<string>(
     initial.activeSatkerId
+  );
+  const [activeUpg2Id, setActiveUpg2Id] = useState<string>(
+    initial.activeUpg2Id
   );
   const [activePage, setActivePage] = useState<PageId>('ppg-dashboard');
   const [year, setYear] = useState<string>(initial.year);
@@ -132,6 +161,11 @@ export default function App() {
   const [auditKinerja, setAuditKinerja] = useState<AuditKinerjaItem[]>(
     initial.auditKinerja
   );
+  const [riskActivityMode, setRiskActivityMode] = useState<RiskActivityMode>(
+    initial.riskActivityMode
+  );
+  const [riskMonitoringQuarter, setRiskMonitoringQuarter] =
+    useState<QuarterPeriod>(initial.riskMonitoringQuarter);
 
   // Pre-selected target when clicking Edit from Dashboard PPG
   const [riskEditTarget, setRiskEditTarget] = useState<{
@@ -145,12 +179,15 @@ export default function App() {
         year,
         userRole,
         activeSatkerId,
+        activeUpg2Id,
         assessments,
         riskMatrix,
         monevRecords,
         annualRecords,
         pengawasanReguler,
         auditKinerja,
+        riskActivityMode,
+        riskMonitoringQuarter,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -160,12 +197,15 @@ export default function App() {
     year,
     userRole,
     activeSatkerId,
+    activeUpg2Id,
     assessments,
     riskMatrix,
     monevRecords,
     annualRecords,
     pengawasanReguler,
     auditKinerja,
+    riskActivityMode,
+    riskMonitoringQuarter,
   ]);
 
   const handleSaveSatkerAssessments = (
@@ -257,6 +297,9 @@ export default function App() {
   const activeSatkerObj =
     MASTER_SATKER_LIST.find((s) => s.uniqueId === activeSatkerId) ??
     MASTER_SATKER_LIST[0];
+  const activeUpg2Obj =
+    UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === activeUpg2Id) ??
+    UPG_TINGKAT_2_LIST[0];
 
   const roleBadgeInitial =
     userRole === 'Evaluator (UPG Tingkat 2)'
@@ -266,7 +309,7 @@ export default function App() {
         : 'S';
   const roleSubtitle =
     userRole === 'Evaluator (UPG Tingkat 2)'
-      ? 'Pengadilan Tinggi Kupang'
+      ? activeUpg2Obj.namaSatker
       : userRole === 'Evaluator (UPG Pusat)'
         ? 'Monitoring & Monev UPG Pusat'
         : activeSatkerObj.namaSatker;
@@ -308,6 +351,27 @@ export default function App() {
               </select>
             </label>
 
+            {userRole === 'Evaluator (UPG Tingkat 2)' && (
+              <label className="flex items-center gap-2 text-[12px] font-semibold text-[#475569]">
+                <span>Wilayah UPG Tk. 2:</span>
+                <select
+                  value={activeUpg2Id}
+                  onChange={(e) => {
+                    setActiveUpg2Id(e.target.value);
+                    setRiskEditTarget(null);
+                  }}
+                  aria-label="Pilih wilayah UPG Tingkat 2"
+                  className="max-w-[230px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
+                >
+                  {UPG_TINGKAT_2_LIST.map((upg2) => (
+                    <option key={upg2.uniqueId} value={upg2.uniqueId}>
+                      {upg2.namaSatker}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {userRole === 'Evaluatan (satker)' && (
               <label className="flex items-center gap-2 text-[12px] font-semibold text-[#475569]">
                 <span>Satker:</span>
@@ -318,13 +382,17 @@ export default function App() {
                     setRiskEditTarget(null);
                   }}
                   aria-label="Pilih akun satker aktif"
-                  className="max-w-[230px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
+                  className="max-w-[260px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
                 >
-                  {MASTER_SATKER_LIST.map((sat) => (
-                    <option key={sat.uniqueId} value={sat.uniqueId}>
-                      [{sat.upgLevel}] {sat.namaSatker}
-                    </option>
-                  ))}
+                  {MASTER_SATKER_LIST.map((sat) => {
+                    const parent = getParentUpg2Satker(sat);
+                    return (
+                      <option key={sat.uniqueId} value={sat.uniqueId}>
+                        [{sat.upgLevel}] {sat.namaSatker}
+                        {parent ? ` — ${parent.namaSatker}` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             )}
@@ -363,9 +431,18 @@ export default function App() {
                   </span>
                 </div>
 
-                <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
-                  TAHUN PELAKSANAAN {year}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {effectivePage === 'ppg-risiko' && canViewEvaluatorPages && (
+                    <span className="rounded-lg border border-white/30 bg-white/20 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
+                      {riskActivityMode === 'Monitoring'
+                        ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
+                        : 'SEDANG EVALUASI'}
+                    </span>
+                  )}
+                  <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
+                    TAHUN PELAKSANAAN {year}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -391,10 +468,15 @@ export default function App() {
               year={year}
               userRole={userRole}
               activeSatkerId={activeSatkerId}
+              activeUpg2Id={activeUpg2Id}
               assessments={assessments}
               riskMatrix={riskMatrix}
               initialSatkerUniqueId={riskEditTarget?.satkerUniqueId}
               initialRiskCode={riskEditTarget?.riskCode}
+              riskActivityMode={riskActivityMode}
+              riskMonitoringQuarter={riskMonitoringQuarter}
+              onChangeRiskActivityMode={setRiskActivityMode}
+              onChangeRiskMonitoringQuarter={setRiskMonitoringQuarter}
               onSaveSatkerAssessments={handleSaveSatkerAssessments}
               onSaveRiskMatrix={setRiskMatrix}
               onNavigateDashboard={() => handleNavigate('ppg-dashboard')}
@@ -405,6 +487,7 @@ export default function App() {
             <DashboardPPGPage
               userRole={userRole}
               activeSatkerId={activeSatkerId}
+              activeUpg2Id={activeUpg2Id}
               assessments={assessments}
               riskMatrix={riskMatrix}
               onOpenRiskFormForSatker={handleOpenRiskFormForSatker}
@@ -417,6 +500,7 @@ export default function App() {
               year={year}
               onYearChange={setYear}
               userRole={userRole}
+              activeUpg2Id={activeUpg2Id}
               monevRecords={monevRecords}
               annualRecords={annualRecords}
               onSaveMonev={handleSaveMonev}

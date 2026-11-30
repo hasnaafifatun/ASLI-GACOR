@@ -14,12 +14,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  DEFAULT_UPG2_SATKER_ID,
+  getChildSatkersByUpg2,
   getMatrixRiskCategory,
+  getParentUpg2Satker,
   isRiskAssessmentComplete,
   MASTER_SATKER_LIST,
   MIN_REQUIRED_RISKS,
   RISK_CONTROL_LIBRARY,
   UPG_LEVELS,
+  UPG_TINGKAT_2_LIST,
 } from '../../data/ppgData';
 import {
   MasterSatker,
@@ -35,6 +39,7 @@ import { getCategoryBadgeClass } from '../RiskMatrixConfigModal';
 interface DashboardPPGPageProps {
   userRole: UserRole;
   activeSatkerId?: string;
+  activeUpg2Id?: string;
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
   onOpenRiskFormForSatker: (satkerUniqueId: string, riskCode?: string) => void;
@@ -44,6 +49,7 @@ interface DashboardPPGPageProps {
 export function DashboardPPGPage({
   userRole,
   activeSatkerId,
+  activeUpg2Id,
   assessments,
   riskMatrix,
   onOpenRiskFormForSatker,
@@ -53,6 +59,7 @@ export function DashboardPPGPage({
   const canEdit = true;
 
   const [upgFilter, setUpgFilter] = useState<string>('ALL');
+  const [upg2Filter, setUpg2Filter] = useState<string>('ALL');
   const [satkerSearch, setSatkerSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [detailSatker, setDetailSatker] = useState<MasterSatker | null>(null);
@@ -127,8 +134,18 @@ export function DashboardPPGPage({
               <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
                 Satuan Kerja:{' '}
                 <b className="text-[#1762b5]">{ownSatker.upgLevel}</b> —{' '}
-                <b className="text-[#1e293b]">{ownSatker.namaSatker}</b> (hanya
-                menampilkan data penilaian satker Anda sendiri).
+                <b className="text-[#1e293b]">{ownSatker.namaSatker}</b>
+                {(() => {
+                  const parent = getParentUpg2Satker(ownSatker);
+                  return parent ? (
+                    <>
+                      {' '}
+                      · Di bawah{' '}
+                      <b className="text-[#0f294a]">{parent.namaSatker}</b>
+                    </>
+                  ) : null;
+                })()}{' '}
+                (hanya menampilkan data penilaian satker Anda sendiri).
               </p>
             </div>
             <button
@@ -608,18 +625,28 @@ export function DashboardPPGPage({
     );
   }
 
-  const availableLevels: readonly UpgLevel[] =
-    userRole === 'Evaluator (UPG Tingkat 2)'
-      ? ['UPG Tingkat 3']
-      : UPG_LEVELS;
+  const isUpg2Evaluator = userRole === 'Evaluator (UPG Tingkat 2)';
+  const activeUpg2 =
+    UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === activeUpg2Id) ??
+    UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === DEFAULT_UPG2_SATKER_ID) ??
+    UPG_TINGKAT_2_LIST[0];
+
+  const availableLevels: readonly UpgLevel[] = isUpg2Evaluator
+    ? ['UPG Tingkat 3']
+    : UPG_LEVELS;
   const isSingleLevelLocked = availableLevels.length === 1;
 
-  const scopedSatkers = MASTER_SATKER_LIST.filter((s) =>
-    availableLevels.includes(s.upgLevel)
-  );
+  const scopedSatkers = isUpg2Evaluator
+    ? MASTER_SATKER_LIST.filter(
+        (s) =>
+          s.upgLevel === 'UPG Tingkat 3' &&
+          s.parentSatkerId === activeUpg2?.uniqueId
+      )
+    : MASTER_SATKER_LIST.filter((s) => availableLevels.includes(s.upgLevel));
 
+  const scopedSatkerIds = new Set(scopedSatkers.map((s) => s.uniqueId));
   const scopedAssessments = assessments.filter((a) =>
-    availableLevels.includes(a.upgLevel)
+    scopedSatkerIds.has(a.satkerUniqueId)
   );
 
   // Derive per-satker actual risk assessment statistics
@@ -684,16 +711,28 @@ export function DashboardPPGPage({
     ) {
       return false;
     }
+    if (
+      !isUpg2Evaluator &&
+      upg2Filter !== 'ALL' &&
+      row.satker.uniqueId !== upg2Filter &&
+      row.satker.parentSatkerId !== upg2Filter
+    ) {
+      return false;
+    }
     if (statusFilter !== 'ALL' && row.statusPenilaian !== statusFilter)
       return false;
-    if (q && !row.satker.namaSatker.toLowerCase().includes(q)) {
+    if (
+      q &&
+      !row.satker.namaSatker.toLowerCase().includes(q) &&
+      !(row.satker.wilayah ?? '').toLowerCase().includes(q)
+    ) {
       return false;
     }
     return true;
   });
 
   const visibleDetailSatker =
-    detailSatker && availableLevels.includes(detailSatker.upgLevel)
+    detailSatker && scopedSatkerIds.has(detailSatker.uniqueId)
       ? detailSatker
       : null;
 
@@ -709,14 +748,14 @@ export function DashboardPPGPage({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eef5] pb-3.5">
           <div>
             <h2 className="m-0 text-[16px] font-bold tracking-[-0.01em] text-[#0f294a]">
-              {userRole === 'Evaluator (UPG Tingkat 2)'
-                ? 'Monitoring Pelaksanaan Penilaian Risiko Gratifikasi Satker (UPG Tingkat 3)'
+              {isUpg2Evaluator
+                ? `Monitoring Pelaksanaan Penilaian Risiko Gratifikasi — ${activeUpg2?.namaSatker}`
                 : 'Monitoring Pelaksanaan Penilaian Risiko Gratifikasi Seluruh Satker'}
             </h2>
             <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
-              {userRole === 'Evaluator (UPG Tingkat 2)'
-                ? 'Lingkup Evaluator (UPG Tingkat 2): hanya menampilkan satker UPG Tingkat 3 yang dievaluasi.'
-                : 'Ringkasan dan status aktual berdasarkan data yang disimpan dari formulir Penilaian Risiko Gratifikasi.'}
+              {isUpg2Evaluator
+                ? `Lingkup Evaluator (UPG Tingkat 2 · ${activeUpg2?.wilayah ?? 'Wilayah Kerja'}): menampilkan satker UPG Tingkat 3 di bawah ${activeUpg2?.namaSatker}.`
+                : 'Ringkasan dan status aktual berdasarkan data yang disimpan dari formulir Penilaian Risiko Gratifikasi (termasuk pemetaan wilayah UPG Tingkat 2).'}
             </p>
           </div>
           {canEdit && (
@@ -743,8 +782,8 @@ export function DashboardPPGPage({
                   {totalSatker}
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-[#64748b]">
-                  {userRole === 'Evaluator (UPG Tingkat 2)'
-                    ? 'Khusus UPG Tingkat 3'
+                  {isUpg2Evaluator
+                    ? `Satker di bawah ${activeUpg2?.namaSatker}`
                     : 'UPG Tingkat 1, 2, dan 3'}
                 </div>
               </div>
@@ -884,6 +923,24 @@ export function DashboardPPGPage({
             </select>
           </label>
 
+          {!isUpg2Evaluator && (
+            <label className="flex items-center gap-2 text-[12px] font-bold text-[#475569]">
+              Wilayah UPG Tk. 2
+              <select
+                value={upg2Filter}
+                onChange={(e) => setUpg2Filter(e.target.value)}
+                className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13px] font-medium text-[#1e293b]"
+              >
+                <option value="ALL">Semua Wilayah</option>
+                {UPG_TINGKAT_2_LIST.map((u2) => (
+                  <option key={u2.uniqueId} value={u2.uniqueId}>
+                    {u2.namaSatker}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="flex items-center gap-2 text-[12px] font-bold text-[#475569]">
             Nama Satker
             <input
@@ -911,13 +968,14 @@ export function DashboardPPGPage({
 
         {/* Satker Monitoring Table */}
         <div className="overflow-auto rounded-xl border border-[#dce5f0]">
-          <table className="w-full min-w-[880px] border-collapse">
+          <table className="w-full min-w-[960px] border-collapse">
             <thead>
               <tr>
                 {[
                   'No.',
                   'Tingkat UPG',
                   'Nama Satker',
+                  'Wilayah / Induk UPG Tk. 2',
                   'Jumlah Risiko',
                   'Status Penilaian',
                   'Aksi',
@@ -935,67 +993,101 @@ export function DashboardPPGPage({
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-10 text-center text-[13px] text-[#64748b]"
                   >
                     Tidak ada satker yang sesuai filter.
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row, idx) => (
-                  <tr
-                    key={row.satker.uniqueId}
-                    className="transition-colors last:[&>td]:border-b-0 hover:bg-[#f8fbff]"
-                  >
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#475569] tabular-nums">
-                      {idx + 1}
-                    </td>
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] whitespace-nowrap font-semibold text-[#1762b5]">
-                      {row.satker.upgLevel}
-                    </td>
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#1e293b]">
-                      {row.satker.namaSatker}
-                    </td>
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-semibold text-[#0f294a] tabular-nums">
-                      {row.jumlahRisiko}
-                    </td>
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          row.statusPenilaian === 'SELESAI'
-                            ? 'bg-[#e3f5eb] text-[#137a45]'
-                            : 'bg-[#fff2d8] text-[#9a6500]'
-                        }`}
-                      >
-                        {row.statusPenilaian}
-                      </span>
-                    </td>
-                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setDetailSatker(row.satker)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#08a9c4] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
+                filteredRows.map((row, idx) => {
+                  const parentUpg2 = getParentUpg2Satker(row.satker);
+                  const childCount =
+                    row.satker.upgLevel === 'UPG Tingkat 2'
+                      ? getChildSatkersByUpg2(row.satker.uniqueId).length
+                      : 0;
+                  return (
+                    <tr
+                      key={row.satker.uniqueId}
+                      className="transition-colors last:[&>td]:border-b-0 hover:bg-[#f8fbff]"
+                    >
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#475569] tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] whitespace-nowrap font-semibold text-[#1762b5]">
+                        {row.satker.upgLevel}
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#1e293b]">
+                        {row.satker.namaSatker}
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] text-[#475569]">
+                        {row.satker.upgLevel === 'UPG Tingkat 3' && parentUpg2 ? (
+                          <div>
+                            <div className="font-semibold text-[#0f294a]">
+                              {parentUpg2.namaSatker}
+                            </div>
+                            {row.satker.wilayah && (
+                              <div className="text-[11px] text-[#64748b]">
+                                {row.satker.wilayah}
+                              </div>
+                            )}
+                          </div>
+                        ) : row.satker.upgLevel === 'UPG Tingkat 2' ? (
+                          <div>
+                            <div className="font-semibold text-[#0f294a]">
+                              {row.satker.wilayah ?? 'Wilayah Banding'}
+                            </div>
+                            <div className="text-[11px] text-[#1762b5]">
+                              {childCount} satker di bawahnya
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#64748b]">
+                            {row.satker.wilayah ?? 'Tingkat Pusat'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-semibold text-[#0f294a] tabular-nums">
+                        {row.jumlahRisiko}
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            row.statusPenilaian === 'SELESAI'
+                              ? 'bg-[#e3f5eb] text-[#137a45]'
+                              : 'bg-[#fff2d8] text-[#9a6500]'
+                          }`}
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Detail</span>
-                        </button>
-                        {canEdit && (
+                          {row.statusPenilaian}
+                        </span>
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() =>
-                              onOpenRiskFormForSatker(row.satker.uniqueId)
-                            }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#9ec2eb] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
+                            onClick={() => setDetailSatker(row.satker)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#08a9c4] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
                           >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Edit</span>
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>Detail</span>
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenRiskFormForSatker(row.satker.uniqueId)
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#9ec2eb] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Edit</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1023,6 +1115,15 @@ export function DashboardPPGPage({
                 <div className="font-bold text-[#0f294a]">
                   {visibleDetailSatker.upgLevel} — {visibleDetailSatker.namaSatker}
                 </div>
+                {(() => {
+                  const parent = getParentUpg2Satker(visibleDetailSatker);
+                  return parent ? (
+                    <div className="mt-0.5 text-[11.5px] font-medium text-[#475569]">
+                      Induk UPG Tingkat 2: <b>{parent.namaSatker}</b> (
+                      {visibleDetailSatker.wilayah})
+                    </div>
+                  ) : null;
+                })()}
               </div>
               {canEdit && (
                 <button

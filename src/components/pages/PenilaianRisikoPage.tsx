@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Edit3,
   ExternalLink,
   Plus,
@@ -13,7 +15,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  DEFAULT_UPG2_SATKER_ID,
   getMatrixRiskCategory,
+  getParentUpg2Satker,
   IMPACT_OPTIONS,
   isRiskAssessmentComplete,
   isValidHttpsUrl,
@@ -23,12 +27,14 @@ import {
   PROBABILITY_OPTIONS,
   RISK_CONTROL_LIBRARY,
   UPG_LEVELS,
+  UPG_TINGKAT_2_LIST,
 } from '../../data/ppgData';
 import {
   ControlAssessmentEntry,
   ControlEffectivenessClaim,
   MasterSatker,
   QuarterPeriod,
+  RiskActivityMode,
   RiskAssessmentRecord,
   RiskMatrixConfig,
   UpgLevel,
@@ -44,10 +50,15 @@ interface PenilaianRisikoPageProps {
   year: string;
   userRole: UserRole;
   activeSatkerId?: string;
+  activeUpg2Id?: string;
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
   initialSatkerUniqueId?: string | null;
   initialRiskCode?: string | null;
+  riskActivityMode: RiskActivityMode;
+  riskMonitoringQuarter: QuarterPeriod;
+  onChangeRiskActivityMode: (mode: RiskActivityMode) => void;
+  onChangeRiskMonitoringQuarter: (quarter: QuarterPeriod) => void;
   onSaveSatkerAssessments: (
     satkerUniqueId: string,
     records: RiskAssessmentRecord[]
@@ -106,7 +117,8 @@ function createEmptyRiskDraft(): RiskDraft {
 
 function createEmptyControlEntry(
   controlName: string,
-  defaultYear: string
+  defaultYear: string,
+  defaultPeriod: QuarterPeriod = 'Triwulan I'
 ): ControlAssessmentEntry {
   return {
     controlName,
@@ -114,7 +126,7 @@ function createEmptyControlEntry(
     buktiKlaim: '',
     catatanKlaim: '',
     tahun: YEAR_OPTIONS.includes(defaultYear) ? defaultYear : '2026',
-    periode: 'Triwulan I',
+    periode: defaultPeriod,
   };
 }
 
@@ -122,23 +134,70 @@ export function PenilaianRisikoPage({
   year,
   userRole,
   activeSatkerId,
+  activeUpg2Id,
   assessments,
   riskMatrix,
   initialSatkerUniqueId,
   initialRiskCode,
+  riskActivityMode,
+  riskMonitoringQuarter,
+  onChangeRiskActivityMode,
+  onChangeRiskMonitoringQuarter,
   onSaveSatkerAssessments,
   onSaveRiskMatrix,
   onNavigateDashboard,
 }: PenilaianRisikoPageProps) {
   const isSatkerRole = userRole === 'Evaluatan (satker)';
-  const allowedUpgLevels: UpgLevel[] =
-    userRole === 'Evaluator (UPG Tingkat 2)' ? ['UPG Tingkat 3'] : UPG_LEVELS;
+  const isEvaluatorRole =
+    userRole === 'Evaluator (UPG Pusat)' ||
+    userRole === 'Evaluator (UPG Tingkat 2)';
+  const isUpg2Evaluator = userRole === 'Evaluator (UPG Tingkat 2)';
+  const allowedUpgLevels: UpgLevel[] = isUpg2Evaluator
+    ? ['UPG Tingkat 3']
+    : UPG_LEVELS;
+
+  const effectiveUpg2Id =
+    UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === activeUpg2Id)?.uniqueId ??
+    DEFAULT_UPG2_SATKER_ID;
 
   const canEdit = true;
   const canConfigMatrix =
     userRole === 'Evaluator (UPG Tingkat 2)' ||
     userRole === 'Evaluator (UPG Pusat)';
   const canReturnToDashboard = true;
+
+  const allowedSatkers = isUpg2Evaluator
+    ? MASTER_SATKER_LIST.filter(
+        (s) =>
+          s.upgLevel === 'UPG Tingkat 3' && s.parentSatkerId === effectiveUpg2Id
+      )
+    : MASTER_SATKER_LIST.filter((s) => allowedUpgLevels.includes(s.upgLevel));
+
+  const [selectedEvaluatorSatkerId, setSelectedEvaluatorSatkerId] =
+    useState<string>(() => {
+      if (
+        initialSatkerUniqueId &&
+        allowedSatkers.some((s) => s.uniqueId === initialSatkerUniqueId)
+      ) {
+        return initialSatkerUniqueId;
+      }
+      return allowedSatkers[0]?.uniqueId ?? MASTER_SATKER_LIST[0].uniqueId;
+    });
+
+  useEffect(() => {
+    if (
+      initialSatkerUniqueId &&
+      allowedSatkers.some((s) => s.uniqueId === initialSatkerUniqueId)
+    ) {
+      setSelectedEvaluatorSatkerId(initialSatkerUniqueId);
+      return;
+    }
+    if (!allowedSatkers.some((s) => s.uniqueId === selectedEvaluatorSatkerId)) {
+      setSelectedEvaluatorSatkerId(
+        allowedSatkers[0]?.uniqueId ?? MASTER_SATKER_LIST[0].uniqueId
+      );
+    }
+  }, [initialSatkerUniqueId, userRole, effectiveUpg2Id]);
 
   const activeSatker: MasterSatker = (() => {
     if (isSatkerRole) {
@@ -147,23 +206,14 @@ export function PenilaianRisikoPage({
         MASTER_SATKER_LIST[0]
       );
     }
-    const allowedSatkers = MASTER_SATKER_LIST.filter((s) =>
-      allowedUpgLevels.includes(s.upgLevel)
+    return (
+      allowedSatkers.find((s) => s.uniqueId === selectedEvaluatorSatkerId) ??
+      allowedSatkers[0] ??
+      MASTER_SATKER_LIST[0]
     );
-    if (initialSatkerUniqueId) {
-      const fromTarget = allowedSatkers.find(
-        (s) => s.uniqueId === initialSatkerUniqueId
-      );
-      if (fromTarget) return fromTarget;
-    }
-    if (activeSatkerId) {
-      const fromActive = allowedSatkers.find(
-        (s) => s.uniqueId === activeSatkerId
-      );
-      if (fromActive) return fromActive;
-    }
-    return allowedSatkers[0] ?? MASTER_SATKER_LIST[0];
   })();
+
+  const activeParentUpg2 = getParentUpg2Satker(activeSatker);
 
   const buildDraftFromSaved = (
     satkerId: string,
@@ -408,9 +458,17 @@ export function PenilaianRisikoPage({
       return;
     }
 
+    const defaultQuarter: QuarterPeriod =
+      isEvaluatorRole && riskActivityMode === 'Monitoring'
+        ? riskMonitoringQuarter
+        : 'Triwulan I';
+
     updateActiveDraft((d) => ({
       ...d,
-      controls: [...d.controls, createEmptyControlEntry(rawName, year)],
+      controls: [
+        ...d.controls,
+        createEmptyControlEntry(rawName, year, defaultQuarter),
+      ],
     }));
     setSelectedControlOption('');
     setCustomControlName('');
@@ -597,6 +655,118 @@ export function PenilaianRisikoPage({
 
   return (
     <div className="space-y-4">
+      {isEvaluatorRole && (
+        <section
+          aria-label="Keterangan status monitoring atau evaluasi"
+          className={`rounded-xl border px-5 py-4 shadow-[0_1px_3px_rgba(15,41,74,0.04)] ${
+            riskActivityMode === 'Monitoring'
+              ? 'border-[#b9dcf2] bg-[#f3f9fe]'
+              : 'border-[#b7e2cb] bg-[#f4fbf7]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div
+                className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+                  riskActivityMode === 'Monitoring'
+                    ? 'bg-[#dff0fc] text-[#1762b5]'
+                    : 'bg-[#dff3e7] text-[#157347]'
+                }`}
+              >
+                {riskActivityMode === 'Monitoring' ? (
+                  <Activity className="h-5 w-5" />
+                ) : (
+                  <ClipboardCheck className="h-5 w-5" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
+                      riskActivityMode === 'Monitoring'
+                        ? 'bg-[#1762b5] text-white'
+                        : 'bg-[#198754] text-white'
+                    }`}
+                  >
+                    {riskActivityMode === 'Monitoring'
+                      ? `Sedang Monitoring · ${riskMonitoringQuarter}`
+                      : 'Sedang Evaluasi'}
+                  </span>
+                  <span className="rounded-md border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#334155]">
+                    {userRole}
+                  </span>
+                </div>
+                <p className="m-0 mt-1.5 text-[13px] font-medium text-[#1e293b]">
+                  {riskActivityMode === 'Monitoring' ? (
+                    <>
+                      Keterangan: Anda sedang melaksanakan{' '}
+                      <b className="text-[#1762b5]">Monitoring</b> Penilaian
+                      Risiko Gratifikasi untuk periode{' '}
+                      <b className="text-[#0f294a]">{riskMonitoringQuarter}</b>{' '}
+                      (Tahun {year}).
+                    </>
+                  ) : (
+                    <>
+                      Keterangan: Anda sedang melaksanakan{' '}
+                      <b className="text-[#157347]">Evaluasi</b> Penilaian
+                      Risiko Gratifikasi Tahun {year}.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeRiskActivityMode('Monitoring')}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                    riskActivityMode === 'Monitoring'
+                      ? 'bg-[#1762b5] text-white shadow-2xs'
+                      : 'text-[#475569] hover:bg-[#f1f5f9]'
+                  }`}
+                >
+                  Monitoring
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeRiskActivityMode('Evaluasi')}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                    riskActivityMode === 'Evaluasi'
+                      ? 'bg-[#198754] text-white shadow-2xs'
+                      : 'text-[#475569] hover:bg-[#f1f5f9]'
+                  }`}
+                >
+                  Evaluasi
+                </button>
+              </div>
+
+              {riskActivityMode === 'Monitoring' && (
+                <label className="flex items-center gap-2 text-[12px] font-bold text-[#334155]">
+                  <span>Triwulan yang Dimonitor:</span>
+                  <select
+                    value={riskMonitoringQuarter}
+                    onChange={(e) =>
+                      onChangeRiskMonitoringQuarter(
+                        e.target.value as QuarterPeriod
+                      )
+                    }
+                    aria-label="Pilih triwulan yang dimonitor"
+                    className="h-[36px] rounded-lg border border-[#9ec2eb] bg-white px-3 text-[12.5px] font-bold text-[#0f294a] focus:outline-none"
+                  >
+                    {PERIOD_OPTIONS.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {saveBanner && (
         <div
@@ -659,8 +829,54 @@ export function PenilaianRisikoPage({
             <span className="rounded-lg bg-[#e7f0fc] px-2.5 py-1 text-[11.5px] font-bold text-[#1762b5]">
               {activeSatker.upgLevel} · {activeSatker.namaSatker}
             </span>
+            {activeParentUpg2 && (
+              <span className="rounded-lg border border-[#cfe0f5] bg-[#f8fbff] px-2.5 py-1 text-[11.5px] font-semibold text-[#0f294a]">
+                Induk: {activeParentUpg2.namaSatker}
+              </span>
+            )}
           </div>
         </div>
+
+        {isEvaluatorRole && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-3">
+            <div className="text-[12.5px] text-[#475569]">
+              <span className="font-bold text-[#0f294a]">
+                Satuan Kerja yang Dinilai
+              </span>
+              {activeParentUpg2 ? (
+                <span className="ml-2 text-[12px] text-[#64748b]">
+                  (Di bawah <b>{activeParentUpg2.namaSatker}</b> ·{' '}
+                  {activeSatker.wilayah})
+                </span>
+              ) : activeSatker.wilayah ? (
+                <span className="ml-2 text-[12px] text-[#64748b]">
+                  ({activeSatker.wilayah})
+                </span>
+              ) : null}
+            </div>
+
+            <select
+              value={activeSatker.uniqueId}
+              onChange={(e) => {
+                setSelectedEvaluatorSatkerId(e.target.value);
+                setSaveBanner(null);
+                setErrors([]);
+              }}
+              aria-label="Pilih satker yang akan diisi atau dinilai"
+              className="min-w-[280px] max-w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a]"
+            >
+              {allowedSatkers.map((sat) => {
+                const parent = getParentUpg2Satker(sat);
+                return (
+                  <option key={sat.uniqueId} value={sat.uniqueId}>
+                    [{sat.upgLevel}] {sat.namaSatker}
+                    {parent ? ` — ${parent.namaSatker}` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        )}
 
         {/* Bar Progres Syarat Minimal 10 Risiko */}
         <div className="mb-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">

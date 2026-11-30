@@ -17,6 +17,8 @@ export interface MasterSatker {
   upgLevel: UpgLevel;
   kodeSatker: number;
   namaSatker: string;
+  wilayah?: string;
+  parentSatkerId?: string;
 }
 
 export interface RiskLibraryItem {
@@ -41,6 +43,8 @@ export type QuarterPeriod =
   | 'Triwulan II'
   | 'Triwulan III'
   | 'Triwulan IV';
+
+export type RiskActivityMode = 'Monitoring' | 'Evaluasi';
 
 export interface ControlAssessmentEntry {
   controlName: string;

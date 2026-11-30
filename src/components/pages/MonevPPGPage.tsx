@@ -21,20 +21,23 @@ import {
   Search,
 } from 'lucide-react';
 import {
+  computeWilayahBaselineSummary,
   createDefaultAnnualEvalRecord,
   createDefaultMonevRecord,
   createKupangSeedAnnualRecord,
   createKupangSeedMonevRecord,
+  DEFAULT_UPG2_SATKER_ID,
   exportAnnualMonevExcel,
   exportKupangRekapExcel,
   exportMonevExcel,
-  KUPANG_BASELINE_SUMMARY,
-  KUPANG_WILAYAH_SATKERS,
+  getParentUpg2Satker,
+  getWilayahSatkersForUpg2,
   MASTER_SATKER_LIST,
   MONEV_ACTIVITIES,
   MONEV_PROGRAMS,
   MONEV_STATUS_OPTIONS,
   UPG_LEVELS,
+  UPG_TINGKAT_2_LIST,
 } from '../../data/ppgData';
 import {
   AnnualEvalEntry,
@@ -53,6 +56,7 @@ interface MonevPPGPageProps {
   year: string;
   onYearChange: (year: string) => void;
   userRole: UserRole;
+  activeUpg2Id?: string;
   monevRecords: Record<string, MonevSatkerRecord>;
   annualRecords: Record<string, AnnualEvalSatkerRecord>;
   onSaveMonev: (record: MonevSatkerRecord) => void;
@@ -174,6 +178,7 @@ export function MonevPPGPage({
   year,
   onYearChange,
   userRole,
+  activeUpg2Id,
   monevRecords,
   annualRecords,
   onSaveMonev,
@@ -183,6 +188,30 @@ export function MonevPPGPage({
   const canAccess =
     isKupangEvaluator || userRole === 'Evaluator (UPG Pusat)';
   const canEdit = canAccess;
+
+  const activeUpg2 = useMemo(
+    () =>
+      UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === activeUpg2Id) ??
+      UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === DEFAULT_UPG2_SATKER_ID) ??
+      UPG_TINGKAT_2_LIST[0],
+    [activeUpg2Id]
+  );
+
+  const activeWilayahSatkers = useMemo(
+    () => getWilayahSatkersForUpg2(activeUpg2.uniqueId),
+    [activeUpg2.uniqueId]
+  );
+
+  const activeWilayahBaseline = useMemo(
+    () =>
+      computeWilayahBaselineSummary(activeWilayahSatkers, activeUpg2.uniqueId),
+    [activeWilayahSatkers, activeUpg2.uniqueId]
+  );
+
+  const shortPtName = activeUpg2.namaSatker.replace(
+    /^Pengadilan Tinggi\s+/i,
+    'PT '
+  );
 
   // State for Kupang Wilayah view (Evaluator UPG Tingkat 2)
   const [kupangTab, setKupangTab] = useState<KupangMainTab>('daftar');
@@ -234,9 +263,14 @@ export function MonevPPGPage({
     }
   }, [userRole, isKupangEvaluator, selectedUpg]);
 
-  // Derived Kupang Wilayah rows & KPI summary
+  useEffect(() => {
+    setDetailKupangSatkerId(null);
+    setIsEditing(false);
+  }, [activeUpg2.uniqueId]);
+
+  // Derived Wilayah rows & KPI summary
   const kupangComputed = useMemo(() => {
-    const rows = KUPANG_WILAYAH_SATKERS.map((satker) => {
+    const rows = activeWilayahSatkers.map((satker) => {
       const derived = deriveKupangRowState(
         satker,
         year,
@@ -251,9 +285,9 @@ export function MonevPPGPage({
 
     const anyModified = rows.some((r) => r.isModified);
 
-    let selesaiEvaluasi = KUPANG_BASELINE_SUMMARY.selesaiEvaluasi;
-    let prosesAudit = KUPANG_BASELINE_SUMMARY.prosesAudit;
-    let belumDiperiksa = KUPANG_BASELINE_SUMMARY.belumDiperiksa;
+    let selesaiEvaluasi = activeWilayahBaseline.selesaiEvaluasi;
+    let prosesAudit = activeWilayahBaseline.prosesAudit;
+    let belumDiperiksa = activeWilayahBaseline.belumDiperiksa;
 
     if (anyModified) {
       rows.forEach((r) => {
@@ -272,15 +306,15 @@ export function MonevPPGPage({
       belumDiperiksa = Math.max(0, belumDiperiksa);
     }
 
-    const totalSatker = KUPANG_WILAYAH_SATKERS.length;
+    const totalSatker = activeWilayahSatkers.length;
     const selesaiPct = Math.round((selesaiEvaluasi / totalSatker) * 100);
     const prosesPct = Math.round((prosesAudit / totalSatker) * 100);
     const belumPct = Math.max(0, 100 - selesaiPct - prosesPct);
     const progresWilayah = anyModified
       ? selesaiPct
-      : KUPANG_BASELINE_SUMMARY.progresWilayah;
+      : activeWilayahBaseline.progresWilayah;
 
-    // Update parent PT Kupang progress if children/parent modified
+    // Update parent PT progress if children/parent modified
     const finalRows = rows.map((r) => {
       if (r.satker.isParent && anyModified && !r.isModified) {
         return { ...r, progress: progresWilayah };
@@ -301,17 +335,23 @@ export function MonevPPGPage({
         progresWilayah,
       },
     };
-  }, [year, annualRecords, monevRecords]);
+  }, [
+    year,
+    annualRecords,
+    monevRecords,
+    activeWilayahSatkers,
+    activeWilayahBaseline,
+  ]);
 
-  // Active Satker for detail matrix (either Kupang drilldown or standard MASTER_SATKER_LIST)
+  // Active Satker for detail matrix (either Wilayah drilldown or standard MASTER_SATKER_LIST)
   const selectedKupangSatker = useMemo(
     () =>
       detailKupangSatkerId
-        ? KUPANG_WILAYAH_SATKERS.find(
+        ? activeWilayahSatkers.find(
             (s) => s.uniqueId === detailKupangSatkerId
           ) ?? null
         : null,
-    [detailKupangSatkerId]
+    [detailKupangSatkerId, activeWilayahSatkers]
   );
 
   const selectedMasterSatker =
@@ -588,7 +628,7 @@ export function MonevPPGPage({
                 Monitoring dan Evaluasi (Monev) PPG
               </h1>
               <p className="m-0 mt-0.5 text-[13px] font-medium text-[#52647a]">
-                Pengendalian Gratifikasi – Wilayah Pengadilan Tinggi Kupang
+                Pengendalian Gratifikasi – Wilayah {activeUpg2.namaSatker}
               </p>
             </div>
           </div>
@@ -602,7 +642,7 @@ export function MonevPPGPage({
                 Tingkat II (Banding)
               </div>
               <div className="text-[12px] font-medium text-[#475569]">
-                Pengadilan Tinggi Kupang
+                {activeUpg2.namaSatker}
               </div>
             </div>
           </div>
@@ -728,7 +768,7 @@ export function MonevPPGPage({
 
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 text-[13px] font-bold text-[#0f294a]">
-                Rekap PT Kupang
+                Rekap {shortPtName}
               </div>
               <div className="space-y-1 text-[12px]">
                 <div className="flex items-center justify-between gap-3">
@@ -828,7 +868,14 @@ export function MonevPPGPage({
 
               <button
                 type="button"
-                onClick={() => exportKupangRekapExcel(year, rows, summary)}
+                onClick={() =>
+                  exportKupangRekapExcel(
+                    year,
+                    rows,
+                    summary,
+                    activeUpg2.namaSatker
+                  )
+                }
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#9ec2eb] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
               >
                 <Download className="h-4 w-4" />
@@ -1027,8 +1074,8 @@ export function MonevPPGPage({
               {/* Program Averages Grid */}
               <div>
                 <h3 className="m-0 mb-2.5 text-[13.5px] font-bold text-[#0f294a]">
-                  Rata-rata Capaian per Program Pengendalian Gratifikasi (16 PN
-                  Wilayah PT Kupang)
+                  Rata-rata Capaian per Program Pengendalian Gratifikasi (
+                  {childRows.length} Satker Wilayah {shortPtName})
                 </h3>
                 <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
                   {programAverages.map((prog) => (
@@ -1291,7 +1338,7 @@ export function MonevPPGPage({
             </button>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
-                Detail Monev PPG – Wilayah Pengadilan Tinggi Kupang
+                Detail Monev PPG – Wilayah {activeUpg2.namaSatker}
               </div>
               <div className="text-[14.5px] font-extrabold text-[#0f294a]">
                 {selectedKupangSatker.no}. {selectedKupangSatker.namaSatker}{' '}
@@ -1308,10 +1355,10 @@ export function MonevPPGPage({
               setDetailKupangSatkerId(e.target.value);
               setIsEditing(false);
             }}
-            aria-label="Pindah satker wilayah PT Kupang"
+            aria-label={`Pindah satker wilayah ${activeUpg2.namaSatker}`}
             className="rounded-lg border border-[#9ec2eb] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a]"
           >
-            {KUPANG_WILAYAH_SATKERS.map((s) => (
+            {activeWilayahSatkers.map((s) => (
               <option key={s.uniqueId} value={s.uniqueId}>
                 {s.no} — {s.namaSatker}
               </option>
@@ -1431,7 +1478,7 @@ export function MonevPPGPage({
                   savedAnnualRecord.updatedAt
                 ).toLocaleString('id-ID')}`
               : selectedKupangSatker
-                ? 'data awal Wilayah PT Kupang — klik Edit lalu Simpan Monev untuk memperbarui'
+                ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Monev untuk memperbarui`
                 : 'belum ada input tersimpan — klik Edit lalu Simpan Monev'}
             ). Agregat hanya muncul bila seluruh turunan lengkap.
           </div>
@@ -1484,7 +1531,7 @@ export function MonevPPGPage({
                     }}
                     className="w-full max-w-[380px] border-0 bg-[#e4f0fa] px-2.5 py-1 text-[12.5px] font-medium text-[#243247] focus:outline-none"
                   >
-                    {KUPANG_WILAYAH_SATKERS.map((sat) => (
+                    {activeWilayahSatkers.map((sat) => (
                       <option key={sat.uniqueId} value={sat.uniqueId}>
                         {sat.no} — {sat.namaSatker}
                       </option>
@@ -1499,11 +1546,15 @@ export function MonevPPGPage({
                     }}
                     className="w-full max-w-[380px] border-0 bg-[#e4f0fa] px-2.5 py-1 text-[12.5px] font-medium text-[#243247] focus:outline-none"
                   >
-                    {satkersForLevel.map((sat) => (
-                      <option key={sat.uniqueId} value={sat.uniqueId}>
-                        {sat.namaSatker}
-                      </option>
-                    ))}
+                    {satkersForLevel.map((sat) => {
+                      const parent = getParentUpg2Satker(sat);
+                      return (
+                        <option key={sat.uniqueId} value={sat.uniqueId}>
+                          {sat.namaSatker}
+                          {parent ? ` (${parent.namaSatker})` : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 )}
               </div>
@@ -1786,7 +1837,7 @@ export function MonevPPGPage({
                     savedTriwulanRecord.updatedAt
                   ).toLocaleString('id-ID')}`
                 : selectedKupangSatker
-                  ? 'data awal Wilayah PT Kupang — klik Edit lalu Simpan Monev untuk memperbarui'
+                  ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Monev untuk memperbarui`
                   : 'belum ada input tersimpan — klik Edit lalu Simpan Monev'}
               ).
             </div>
@@ -1842,7 +1893,7 @@ export function MonevPPGPage({
                     }}
                     className="rounded bg-[#e4f0fa] px-2.5 py-1 font-bold text-[#1d3554]"
                   >
-                    {KUPANG_WILAYAH_SATKERS.map((sat) => (
+                    {activeWilayahSatkers.map((sat) => (
                       <option key={sat.uniqueId} value={sat.uniqueId}>
                         {sat.no} — {sat.namaSatker}
                       </option>
@@ -1857,11 +1908,15 @@ export function MonevPPGPage({
                     }}
                     className="rounded bg-[#e4f0fa] px-2.5 py-1 font-bold text-[#1d3554]"
                   >
-                    {satkersForLevel.map((sat) => (
-                      <option key={sat.uniqueId} value={sat.uniqueId}>
-                        {sat.namaSatker}
-                      </option>
-                    ))}
+                    {satkersForLevel.map((sat) => {
+                      const parent = getParentUpg2Satker(sat);
+                      return (
+                        <option key={sat.uniqueId} value={sat.uniqueId}>
+                          {sat.namaSatker}
+                          {parent ? ` (${parent.namaSatker})` : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 )}
               </div>
