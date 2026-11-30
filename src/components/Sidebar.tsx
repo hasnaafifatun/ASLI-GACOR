@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   FileSearch,
   LayoutDashboard,
-  ListChecks,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
@@ -17,7 +16,11 @@ interface SidebarProps {
   onNavigate: (page: PageId) => void;
 }
 
-export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
+export function Sidebar({
+  activePage,
+  userRole,
+  onNavigate,
+}: SidebarProps) {
   const [ppgOpen, setPpgOpen] = useState(true);
   const canAccessEvaluatorViews =
     userRole === 'Evaluator (UPG Tingkat 2)' ||
@@ -26,7 +29,7 @@ export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
   const isPpgActive =
     activePage === 'ppg-risiko' ||
     activePage === 'ppg-dashboard' ||
-    activePage === 'ppg-monev';
+    activePage === 'ppg-evaluasi';
 
   const navBtnClass = (isActive: boolean) =>
     `w-full px-3.5 py-2.5 rounded-lg max-md:w-auto max-md:min-w-max max-md:px-3 max-md:py-2.5 text-left font-semibold text-[13.5px] cursor-pointer flex items-center gap-3 transition-colors duration-150 whitespace-nowrap shrink-0 ${
@@ -137,11 +140,11 @@ export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
               {canAccessEvaluatorViews && (
                 <button
                   type="button"
-                  onClick={() => onNavigate('ppg-monev')}
-                  className={subBtnClass(activePage === 'ppg-monev')}
+                  onClick={() => onNavigate('ppg-evaluasi')}
+                  className={subBtnClass(activePage === 'ppg-evaluasi')}
                 >
-                  <ListChecks className="h-3.5 w-3.5 shrink-0 opacity-90" />
-                  <span>Monev PPG</span>
+                  <ClipboardCheck className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                  <span>Evaluasi PPG</span>
                 </button>
               )}
             </div>

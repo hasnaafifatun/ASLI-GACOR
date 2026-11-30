@@ -44,10 +44,10 @@ export const PAGE_META: Record<
     crumb: 'PPG / Dashboard PPG',
     subtitle: 'Monitoring Penilaian Risiko & Evaluasi Tahunan PPG',
   },
-  'ppg-monev': {
-    title: 'Monev PPG',
-    crumb: 'PPG / Monev PPG',
-    subtitle: 'Matriks Monitoring Triwulanan Program Pengendalian Gratifikasi',
+  'ppg-evaluasi': {
+    title: 'Evaluasi PPG',
+    crumb: 'PPG / Evaluasi PPG',
+    subtitle: 'Evaluasi Tahunan Program Pengendalian Gratifikasi',
   },
 };
 
@@ -1918,7 +1918,8 @@ export function exportKupangRekapExcel(
     belumDiperiksa: number;
     progresWilayah: number;
   },
-  wilayahNama = 'Pengadilan Tinggi Kupang'
+  wilayahNama = 'Pengadilan Tinggi Kupang',
+  modeLabel = 'Evaluasi'
 ) {
   const escapeHtml = (str: string) =>
     str
@@ -1947,20 +1948,20 @@ export function exportKupangRekapExcel(
     <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
       <tr>
         <th colspan="5" style="background:#1762b5;color:#ffffff;font-size:14px;text-align:left;">
-          REKAPITULASI MONITORING & EVALUASI (MONEV) PPG – WILAYAH ${escapeHtml(wilayahNama.toUpperCase())} (${escapeHtml(year)})
+          REKAPITULASI ${escapeHtml(modeLabel.toUpperCase())} PPG – WILAYAH ${escapeHtml(wilayahNama.toUpperCase())} (${escapeHtml(year)})
         </th>
       </tr>
       <tr>
         <td><b>Total Satker</b></td>
         <td>${summary.totalSatker}</td>
         <td><b>Progres Wilayah</b></td>
-        <td colspan="2">${summary.progresWilayah}% (Selesai: ${summary.selesaiEvaluasi}, Proses Audit: ${summary.prosesAudit}, Belum Diperiksa: ${summary.belumDiperiksa})</td>
+        <td colspan="2">${summary.progresWilayah}% (Selesai: ${summary.selesaiEvaluasi}, Dalam Proses: ${summary.prosesAudit}, Belum: ${summary.belumDiperiksa})</td>
       </tr>
       <tr style="background:#0f6f73;color:#ffffff;font-weight:bold;">
         <th>No</th>
         <th>Satuan Kerja</th>
         <th>Jenis</th>
-        <th>Progres Evaluasi</th>
+        <th>Progres ${escapeHtml(modeLabel)}</th>
         <th>Status</th>
       </tr>
       ${bodyRows}
@@ -1974,7 +1975,7 @@ export function exportKupangRekapExcel(
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `Rekap_Monev_PPG_${wilayahNama.replace(/\s+/g, '_')}_${year}.xls`;
+  anchor.download = `Rekap_${modeLabel.replace(/\s+/g, '_')}_PPG_${wilayahNama.replace(/\s+/g, '_')}_${year}.xls`;
   anchor.click();
   URL.revokeObjectURL(url);
 }

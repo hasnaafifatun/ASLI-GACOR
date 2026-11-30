@@ -3,7 +3,7 @@ export type PageId =
   | 'audit-kinerja'
   | 'ppg-risiko'
   | 'ppg-dashboard'
-  | 'ppg-monev';
+  | 'ppg-evaluasi';
 
 export type UserRole =
   | 'Evaluator (UPG Tingkat 2)'
@@ -44,7 +44,7 @@ export type QuarterPeriod =
   | 'Triwulan III'
   | 'Triwulan IV';
 
-export type RiskActivityMode = 'Monitoring' | 'Evaluasi';
+export type RiskActivityMode = 'Monitoring' | 'Evaluasi Mandiri';
 
 export interface ControlAssessmentEntry {
   controlName: string;

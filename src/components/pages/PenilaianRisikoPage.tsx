@@ -657,7 +657,7 @@ export function PenilaianRisikoPage({
     <div className="space-y-4">
       {isEvaluatorRole && (
         <section
-          aria-label="Keterangan status monitoring atau evaluasi"
+          aria-label="Keterangan status monitoring atau evaluasi mandiri"
           className={`rounded-xl border px-5 py-4 shadow-[0_1px_3px_rgba(15,41,74,0.04)] ${
             riskActivityMode === 'Monitoring'
               ? 'border-[#b9dcf2] bg-[#f3f9fe]'
@@ -690,7 +690,7 @@ export function PenilaianRisikoPage({
                   >
                     {riskActivityMode === 'Monitoring'
                       ? `Sedang Monitoring · ${riskMonitoringQuarter}`
-                      : 'Sedang Evaluasi'}
+                      : 'Sedang Evaluasi Mandiri'}
                   </span>
                   <span className="rounded-md border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#334155]">
                     {userRole}
@@ -708,8 +708,8 @@ export function PenilaianRisikoPage({
                   ) : (
                     <>
                       Keterangan: Anda sedang melaksanakan{' '}
-                      <b className="text-[#157347]">Evaluasi</b> Penilaian
-                      Risiko Gratifikasi Tahun {year}.
+                      <b className="text-[#157347]">Evaluasi Mandiri</b>{' '}
+                      Penilaian Risiko Gratifikasi Tahun {year}.
                     </>
                   )}
                 </p>
@@ -731,14 +731,14 @@ export function PenilaianRisikoPage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onChangeRiskActivityMode('Evaluasi')}
+                  onClick={() => onChangeRiskActivityMode('Evaluasi Mandiri')}
                   className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                    riskActivityMode === 'Evaluasi'
+                    riskActivityMode === 'Evaluasi Mandiri'
                       ? 'bg-[#198754] text-white shadow-2xs'
                       : 'text-[#475569] hover:bg-[#f1f5f9]'
                   }`}
                 >
-                  Evaluasi
+                  Evaluasi Mandiri
                 </button>
               </div>
 

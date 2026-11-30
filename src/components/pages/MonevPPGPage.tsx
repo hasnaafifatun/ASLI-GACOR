@@ -213,7 +213,7 @@ export function MonevPPGPage({
     'PT '
   );
 
-  // State for Kupang Wilayah view (Evaluator UPG Tingkat 2)
+  // State for Wilayah view (Evaluator UPG Tingkat 2)
   const [kupangTab, setKupangTab] = useState<KupangMainTab>('daftar');
   const [kupangSearch, setKupangSearch] = useState<string>('');
   const [kupangExpanded, setKupangExpanded] = useState<boolean>(true);
@@ -224,7 +224,7 @@ export function MonevPPGPage({
     string | null
   >(null);
 
-  // State for Matriks view (both Evaluator UPG Pusat & Kupang Detail Drilldown)
+  // State for Matriks view (both Evaluator UPG Pusat & Wilayah Detail Drilldown)
   const allowedUpgLevels: UpgLevel[] = isKupangEvaluator
     ? ['UPG Tingkat 2', 'UPG Tingkat 3']
     : UPG_LEVELS;
@@ -292,7 +292,6 @@ export function MonevPPGPage({
     if (anyModified) {
       rows.forEach((r) => {
         if (!r.isModified) return;
-        // Subtract baseline status, add new status
         if (r.satker.defaultStatus === 'Selesai Evaluasi') selesaiEvaluasi -= 1;
         else if (r.satker.defaultStatus === 'Proses Audit') prosesAudit -= 1;
         else belumDiperiksa -= 1;
@@ -314,7 +313,6 @@ export function MonevPPGPage({
       ? selesaiPct
       : activeWilayahBaseline.progresWilayah;
 
-    // Update parent PT progress if children/parent modified
     const finalRows = rows.map((r) => {
       if (r.satker.isParent && anyModified && !r.isModified) {
         return { ...r, progress: progresWilayah };
@@ -512,7 +510,7 @@ export function MonevPPGPage({
       setIsEditing(false);
       setValidationError(null);
       setSavedToast(
-        `Evaluasi Tahunan Monev PPG Tahun ${year} untuk ${selectedSatker.namaSatker} berhasil disimpan.`
+        `Evaluasi Tahunan PPG Tahun ${year} untuk ${selectedSatker.namaSatker} berhasil disimpan.`
       );
       return;
     }
@@ -531,7 +529,7 @@ export function MonevPPGPage({
     setIsEditing(false);
     setValidationError(null);
     setSavedToast(
-      `Monitoring Triwulanan Monev PPG Tahun ${year} untuk ${selectedSatker.namaSatker} berhasil disimpan.`
+      `Matriks Triwulanan Evaluasi PPG Tahun ${year} untuk ${selectedSatker.namaSatker} berhasil disimpan.`
     );
   };
 
@@ -540,7 +538,7 @@ export function MonevPPGPage({
       <div className="rounded-[7px] border border-[#f5c2c7] bg-[#fde8e8] p-6 text-center text-[#9b1c24]">
         <h2 className="m-0 text-[16px] font-bold">Akses Dibatasi</h2>
         <p className="mt-1.5 mb-0 text-[13px]">
-          Halaman <b>Monev PPG</b> hanya dapat dilihat oleh{' '}
+          Halaman <b>Evaluasi PPG</b> hanya dapat dilihat oleh{' '}
           <b>Evaluator (UPG Tingkat 2)</b> atau <b>Evaluator (UPG Pusat)</b>.
           Evaluatan (satker) tidak memiliki akses ke halaman ini.
         </p>
@@ -583,7 +581,7 @@ export function MonevPPGPage({
         ? childRows
         : childRows.filter((r) => r.status === rekapStatusFilter);
 
-    // Average per program across all 16 PN for Rekap Evaluasi tab
+    // Average per program across child satkers for Rekap Evaluasi tab
     const programAverages = MONEV_PROGRAMS.map((prog) => {
       const progActs = prog.items
         .map((c) => MONEV_ACTIVITIES.find((a) => a.code === c))
@@ -617,7 +615,7 @@ export function MonevPPGPage({
 
     return (
       <div className="space-y-4">
-        {/* Top Page Title & Pengadilan Tinggi Kupang Identity Badge */}
+        {/* Top Page Title & Pengadilan Tinggi Identity Badge */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#cfe0f5] bg-[#e9f2fc] text-[#1762b5]">
@@ -625,10 +623,11 @@ export function MonevPPGPage({
             </div>
             <div>
               <h1 className="m-0 text-[21px] font-extrabold tracking-tight text-[#0f294a] leading-snug">
-                Monitoring dan Evaluasi (Monev) PPG
+                Evaluasi PPG
               </h1>
               <p className="m-0 mt-0.5 text-[13px] font-medium text-[#52647a]">
-                Pengendalian Gratifikasi – Wilayah {activeUpg2.namaSatker}
+                Evaluasi Tahunan Pengendalian Gratifikasi – Wilayah{' '}
+                {activeUpg2.namaSatker}
               </p>
             </div>
           </div>
@@ -725,7 +724,7 @@ export function MonevPPGPage({
             </div>
           </div>
 
-          {/* Card 5: Rekap PT Kupang Donut */}
+          {/* Card 5: Rekap Wilayah Donut */}
           <div className="col-span-4 max-xl:col-span-6 max-md:col-span-2 max-sm:col-span-1 flex items-center justify-between gap-4 rounded-xl border border-[#dce3eb] bg-white px-5 py-3 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
             <div className="relative grid h-[88px] w-[88px] shrink-0 place-items-center">
               <svg
@@ -873,7 +872,8 @@ export function MonevPPGPage({
                     year,
                     rows,
                     summary,
-                    activeUpg2.namaSatker
+                    activeUpg2.namaSatker,
+                    'Evaluasi'
                   )
                 }
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#9ec2eb] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
@@ -1338,7 +1338,7 @@ export function MonevPPGPage({
             </button>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
-                Detail Monev PPG – Wilayah {activeUpg2.namaSatker}
+                Detail Evaluasi PPG – Wilayah {activeUpg2.namaSatker}
               </div>
               <div className="text-[14.5px] font-extrabold text-[#0f294a]">
                 {selectedKupangSatker.no}. {selectedKupangSatker.namaSatker}{' '}
@@ -1396,7 +1396,7 @@ export function MonevPPGPage({
                 : 'border-[#cbd5e1] bg-[#f8fafc] text-[#475569] hover:bg-[#edf2f7]'
             }`}
           >
-            Matriks Monitoring Triwulanan (TW I–IV)
+            Matriks Triwulanan (TW I–IV)
           </button>
         </div>
 
@@ -1422,7 +1422,7 @@ export function MonevPPGPage({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f]"
               >
                 <Save className="h-3.5 w-3.5" />
-                <span>Simpan Monev</span>
+                <span>Simpan Evaluasi</span>
               </button>
             </>
           )}
@@ -1478,8 +1478,8 @@ export function MonevPPGPage({
                   savedAnnualRecord.updatedAt
                 ).toLocaleString('id-ID')}`
               : selectedKupangSatker
-                ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Monev untuk memperbarui`
-                : 'belum ada input tersimpan — klik Edit lalu Simpan Monev'}
+                ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Evaluasi untuk memperbarui`
+                : 'belum ada input tersimpan — klik Edit lalu Simpan Evaluasi'}
             ). Agregat hanya muncul bila seluruh turunan lengkap.
           </div>
 
@@ -1827,7 +1827,7 @@ export function MonevPPGPage({
         <div className="space-y-4">
           <div className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
             <div className="bg-gradient-to-r from-[#124273] to-[#1a5691] px-4 py-2.5 text-[14px] font-bold uppercase tracking-wide text-white">
-              MATRIKS MONITORING TRIWULANAN PROGRAM PENGENDALIAN GRATIFIKASI
+              MATRIKS TRIWULANAN PROGRAM PENGENDALIAN GRATIFIKASI
             </div>
 
             <div className="border-b border-[#efe2b8] bg-[#fff4d4] px-3.5 py-1 text-[11.5px] italic text-[#3f3416]">
@@ -1837,8 +1837,8 @@ export function MonevPPGPage({
                     savedTriwulanRecord.updatedAt
                   ).toLocaleString('id-ID')}`
                 : selectedKupangSatker
-                  ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Monev untuk memperbarui`
-                  : 'belum ada input tersimpan — klik Edit lalu Simpan Monev'}
+                  ? `data awal Wilayah ${shortPtName} — klik Edit lalu Simpan Evaluasi untuk memperbarui`
+                  : 'belum ada input tersimpan — klik Edit lalu Simpan Evaluasi'}
               ).
             </div>
 

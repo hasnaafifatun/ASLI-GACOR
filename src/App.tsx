@@ -118,7 +118,10 @@ function loadInitialState(): PersistedState {
         ? parsed.auditKinerja
         : fallback.auditKinerja,
       riskActivityMode:
-        parsed.riskActivityMode === 'Evaluasi' ? 'Evaluasi' : 'Monitoring',
+        parsed.riskActivityMode === 'Evaluasi Mandiri' ||
+        (parsed.riskActivityMode as string) === 'Evaluasi'
+          ? 'Evaluasi Mandiri'
+          : 'Monitoring',
       riskMonitoringQuarter:
         parsed.riskMonitoringQuarter === 'Triwulan I' ||
         parsed.riskMonitoringQuarter === 'Triwulan II' ||
@@ -248,15 +251,17 @@ export default function App() {
     userRole === 'Evaluator (UPG Tingkat 2)' ||
     userRole === 'Evaluator (UPG Pusat)';
 
+  const isEvaluatorPage = (page: PageId) => page === 'ppg-evaluasi';
+
   const handleRoleChange = (nextRole: UserRole) => {
     setUserRole(nextRole);
-    if (nextRole === 'Evaluatan (satker)' && activePage === 'ppg-monev') {
+    if (nextRole === 'Evaluatan (satker)' && isEvaluatorPage(activePage)) {
       setActivePage('ppg-dashboard');
     }
   };
 
   const handleNavigate = (page: PageId) => {
-    if (!canViewEvaluatorPages && page === 'ppg-monev') {
+    if (!canViewEvaluatorPages && isEvaluatorPage(page)) {
       setActivePage('ppg-dashboard');
       return;
     }
@@ -284,7 +289,7 @@ export default function App() {
   };
 
   const effectivePage: PageId =
-    !canViewEvaluatorPages && activePage === 'ppg-monev'
+    !canViewEvaluatorPages && isEvaluatorPage(activePage)
       ? 'ppg-dashboard'
       : activePage;
 
@@ -292,7 +297,7 @@ export default function App() {
   const isPpgPage =
     effectivePage === 'ppg-risiko' ||
     effectivePage === 'ppg-dashboard' ||
-    effectivePage === 'ppg-monev';
+    effectivePage === 'ppg-evaluasi';
 
   const activeSatkerObj =
     MASTER_SATKER_LIST.find((s) => s.uniqueId === activeSatkerId) ??
@@ -311,7 +316,7 @@ export default function App() {
     userRole === 'Evaluator (UPG Tingkat 2)'
       ? activeUpg2Obj.namaSatker
       : userRole === 'Evaluator (UPG Pusat)'
-        ? 'Monitoring & Monev UPG Pusat'
+        ? 'UPG Tingkat 1 / Evaluator Pusat'
         : activeSatkerObj.namaSatker;
 
   return (
@@ -418,7 +423,7 @@ export default function App() {
           {/* Pagehead Banner untuk Modul PPG */}
           {isPpgPage &&
             !(
-              effectivePage === 'ppg-monev' &&
+              isEvaluatorPage(effectivePage) &&
               userRole === 'Evaluator (UPG Tingkat 2)'
             ) && (
               <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#0c4a8c] via-[#1257a4] to-[#1762b5] px-5 py-4 text-white shadow-[0_6px_18px_rgba(12,74,140,0.16)]">
@@ -436,7 +441,7 @@ export default function App() {
                     <span className="rounded-lg border border-white/30 bg-white/20 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
                       {riskActivityMode === 'Monitoring'
                         ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
-                        : 'SEDANG EVALUASI'}
+                        : 'SEDANG EVALUASI MANDIRI'}
                     </span>
                   )}
                   <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
@@ -495,7 +500,7 @@ export default function App() {
             />
           )}
 
-          {effectivePage === 'ppg-monev' && (
+          {effectivePage === 'ppg-evaluasi' && (
             <MonevPPGPage
               year={year}
               onYearChange={setYear}
