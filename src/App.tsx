@@ -437,7 +437,7 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {effectivePage === 'ppg-risiko' && canViewEvaluatorPages && (
+                  {effectivePage === 'ppg-dashboard' && canViewEvaluatorPages && (
                     <span className="rounded-lg border border-white/30 bg-white/20 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
                       {riskActivityMode === 'Monitoring'
                         ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
@@ -478,10 +478,6 @@ export default function App() {
               riskMatrix={riskMatrix}
               initialSatkerUniqueId={riskEditTarget?.satkerUniqueId}
               initialRiskCode={riskEditTarget?.riskCode}
-              riskActivityMode={riskActivityMode}
-              riskMonitoringQuarter={riskMonitoringQuarter}
-              onChangeRiskActivityMode={setRiskActivityMode}
-              onChangeRiskMonitoringQuarter={setRiskMonitoringQuarter}
               onSaveSatkerAssessments={handleSaveSatkerAssessments}
               onSaveRiskMatrix={setRiskMatrix}
               onNavigateDashboard={() => handleNavigate('ppg-dashboard')}
@@ -490,11 +486,16 @@ export default function App() {
 
           {effectivePage === 'ppg-dashboard' && (
             <DashboardPPGPage
+              year={year}
               userRole={userRole}
               activeSatkerId={activeSatkerId}
               activeUpg2Id={activeUpg2Id}
               assessments={assessments}
               riskMatrix={riskMatrix}
+              riskActivityMode={riskActivityMode}
+              riskMonitoringQuarter={riskMonitoringQuarter}
+              onChangeRiskActivityMode={setRiskActivityMode}
+              onChangeRiskMonitoringQuarter={setRiskMonitoringQuarter}
               onOpenRiskFormForSatker={handleOpenRiskFormForSatker}
               onOpenNewRiskForm={handleOpenNewRiskForm}
             />

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Edit3,
   ExternalLink,
@@ -27,6 +29,8 @@ import {
 } from '../../data/ppgData';
 import {
   MasterSatker,
+  QuarterPeriod,
+  RiskActivityMode,
   RiskAssessmentRecord,
   RiskMatrixConfig,
   UpgLevel,
@@ -36,22 +40,39 @@ import { Modal } from '../Modal';
 import { PieChartCard } from '../PieChartCard';
 import { getCategoryBadgeClass } from '../RiskMatrixConfigModal';
 
+const QUARTER_OPTIONS: QuarterPeriod[] = [
+  'Triwulan I',
+  'Triwulan II',
+  'Triwulan III',
+  'Triwulan IV',
+];
+
 interface DashboardPPGPageProps {
+  year: string;
   userRole: UserRole;
   activeSatkerId?: string;
   activeUpg2Id?: string;
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
+  riskActivityMode: RiskActivityMode;
+  riskMonitoringQuarter: QuarterPeriod;
+  onChangeRiskActivityMode: (mode: RiskActivityMode) => void;
+  onChangeRiskMonitoringQuarter: (quarter: QuarterPeriod) => void;
   onOpenRiskFormForSatker: (satkerUniqueId: string, riskCode?: string) => void;
   onOpenNewRiskForm: () => void;
 }
 
 export function DashboardPPGPage({
+  year,
   userRole,
   activeSatkerId,
   activeUpg2Id,
   assessments,
   riskMatrix,
+  riskActivityMode,
+  riskMonitoringQuarter,
+  onChangeRiskActivityMode,
+  onChangeRiskMonitoringQuarter,
   onOpenRiskFormForSatker,
   onOpenNewRiskForm,
 }: DashboardPPGPageProps) {
@@ -744,6 +765,120 @@ export function DashboardPPGPage({
 
   return (
     <div className="space-y-5">
+      {/* Keterangan & Pilihan Monitoring atau Evaluasi Mandiri (Monev) PPG untuk Evaluator */}
+      <section
+        aria-label="Keterangan status monitoring atau evaluasi mandiri Monev PPG"
+        className={`rounded-xl border px-5 py-4 shadow-[0_1px_3px_rgba(15,41,74,0.04)] ${
+          riskActivityMode === 'Monitoring'
+            ? 'border-[#b9dcf2] bg-[#f3f9fe]'
+            : 'border-[#b7e2cb] bg-[#f4fbf7]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div
+              className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+                riskActivityMode === 'Monitoring'
+                  ? 'bg-[#dff0fc] text-[#1762b5]'
+                  : 'bg-[#dff3e7] text-[#157347]'
+              }`}
+            >
+              {riskActivityMode === 'Monitoring' ? (
+                <Activity className="h-5 w-5" />
+              ) : (
+                <ClipboardCheck className="h-5 w-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
+                    riskActivityMode === 'Monitoring'
+                      ? 'bg-[#1762b5] text-white'
+                      : 'bg-[#198754] text-white'
+                  }`}
+                >
+                  {riskActivityMode === 'Monitoring'
+                    ? `Sedang Monitoring · ${riskMonitoringQuarter}`
+                    : 'Sedang Evaluasi Mandiri'}
+                </span>
+                <span className="rounded-md border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#334155]">
+                  {userRole}
+                </span>
+              </div>
+              <p className="m-0 mt-1.5 text-[13px] font-medium text-[#1e293b]">
+                {riskActivityMode === 'Monitoring' ? (
+                  <>
+                    Keterangan: Anda sedang melaksanakan{' '}
+                    <b className="text-[#1762b5]">Monitoring (Monev) PPG</b>{' '}
+                    untuk periode{' '}
+                    <b className="text-[#0f294a]">{riskMonitoringQuarter}</b>{' '}
+                    (Tahun {year}).
+                  </>
+                ) : (
+                  <>
+                    Keterangan: Anda sedang melaksanakan{' '}
+                    <b className="text-[#157347]">
+                      Evaluasi Mandiri (Monev) PPG
+                    </b>{' '}
+                    Tahun {year}.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white p-1">
+              <button
+                type="button"
+                onClick={() => onChangeRiskActivityMode('Monitoring')}
+                className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                  riskActivityMode === 'Monitoring'
+                    ? 'bg-[#1762b5] text-white shadow-2xs'
+                    : 'text-[#475569] hover:bg-[#f1f5f9]'
+                }`}
+              >
+                Monitoring
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeRiskActivityMode('Evaluasi Mandiri')}
+                className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                  riskActivityMode === 'Evaluasi Mandiri'
+                    ? 'bg-[#198754] text-white shadow-2xs'
+                    : 'text-[#475569] hover:bg-[#f1f5f9]'
+                }`}
+              >
+                Evaluasi Mandiri
+              </button>
+            </div>
+
+            {riskActivityMode === 'Monitoring' && (
+              <label className="flex items-center gap-2 text-[12px] font-bold text-[#334155]">
+                <span>Triwulan yang Dimonitor:</span>
+                <select
+                  value={riskMonitoringQuarter}
+                  onChange={(e) =>
+                    onChangeRiskMonitoringQuarter(
+                      e.target.value as QuarterPeriod
+                    )
+                  }
+                  aria-label="Pilih triwulan yang dimonitor"
+                  className="h-[36px] rounded-lg border border-[#9ec2eb] bg-white px-3 text-[12.5px] font-bold text-[#0f294a] focus:outline-none"
+                >
+                  {QUARTER_OPTIONS.map((q) => (
+                    <option key={q} value={q}>
+                      {q}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </div>
+      </section>
+
       <div className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eef5] pb-3.5">
           <div>
