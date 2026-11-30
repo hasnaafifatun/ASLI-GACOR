@@ -44,7 +44,7 @@ export type QuarterPeriod =
   | 'Triwulan III'
   | 'Triwulan IV';
 
-export type RiskActivityMode = 'Monitoring' | 'Evaluasi Mandiri';
+export type RiskActivityMode = 'Monitoring' | 'Evaluasi';
 
 export interface ControlAssessmentEntry {
   controlName: string;

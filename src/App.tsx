@@ -118,9 +118,9 @@ function loadInitialState(): PersistedState {
         ? parsed.auditKinerja
         : fallback.auditKinerja,
       riskActivityMode:
-        parsed.riskActivityMode === 'Evaluasi Mandiri' ||
-        (parsed.riskActivityMode as string) === 'Evaluasi'
-          ? 'Evaluasi Mandiri'
+        parsed.riskActivityMode === 'Evaluasi' ||
+        (parsed.riskActivityMode as string) === 'Evaluasi Mandiri'
+          ? 'Evaluasi'
           : 'Monitoring',
       riskMonitoringQuarter:
         parsed.riskMonitoringQuarter === 'Triwulan I' ||
@@ -441,7 +441,7 @@ export default function App() {
                     <span className="rounded-lg border border-white/30 bg-white/20 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
                       {riskActivityMode === 'Monitoring'
                         ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
-                        : 'SEDANG EVALUASI MANDIRI'}
+                        : 'SEDANG EVALUASI'}
                     </span>
                   )}
                   <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">

@@ -765,9 +765,9 @@ export function DashboardPPGPage({
 
   return (
     <div className="space-y-5">
-      {/* Keterangan & Pilihan Monitoring atau Evaluasi Mandiri (Monev) PPG untuk Evaluator */}
+      {/* Keterangan & Pilihan Monitoring atau Evaluasi (Monev) PPG untuk Evaluator */}
       <section
-        aria-label="Keterangan status monitoring atau evaluasi mandiri Monev PPG"
+        aria-label="Keterangan status monitoring atau evaluasi Monev PPG"
         className={`rounded-xl border px-5 py-4 shadow-[0_1px_3px_rgba(15,41,74,0.04)] ${
           riskActivityMode === 'Monitoring'
             ? 'border-[#b9dcf2] bg-[#f3f9fe]'
@@ -800,7 +800,7 @@ export function DashboardPPGPage({
                 >
                   {riskActivityMode === 'Monitoring'
                     ? `Sedang Monitoring · ${riskMonitoringQuarter}`
-                    : 'Sedang Evaluasi Mandiri'}
+                    : 'Sedang Evaluasi'}
                 </span>
                 <span className="rounded-md border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#334155]">
                   {userRole}
@@ -818,9 +818,7 @@ export function DashboardPPGPage({
                 ) : (
                   <>
                     Keterangan: Anda sedang melaksanakan{' '}
-                    <b className="text-[#157347]">
-                      Evaluasi Mandiri (Monev) PPG
-                    </b>{' '}
+                    <b className="text-[#157347]">Evaluasi (Monev) PPG</b>{' '}
                     Tahun {year}.
                   </>
                 )}
@@ -843,14 +841,14 @@ export function DashboardPPGPage({
               </button>
               <button
                 type="button"
-                onClick={() => onChangeRiskActivityMode('Evaluasi Mandiri')}
+                onClick={() => onChangeRiskActivityMode('Evaluasi')}
                 className={`cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                  riskActivityMode === 'Evaluasi Mandiri'
+                  riskActivityMode === 'Evaluasi'
                     ? 'bg-[#198754] text-white shadow-2xs'
                     : 'text-[#475569] hover:bg-[#f1f5f9]'
                 }`}
               >
-                Evaluasi Mandiri
+                Evaluasi
               </button>
             </div>
 
