@@ -268,7 +268,7 @@ export default function App() {
         : 'S';
   const roleSubtitle =
     userRole === 'Evaluator (UPG Tingkat 2)'
-      ? 'Evaluator UPG Tingkat 3'
+      ? 'Pengadilan Tinggi Kupang'
       : userRole === 'Evaluator (UPG Pusat)'
         ? 'Monitoring & Monev UPG Pusat'
         : activeSatkerObj.namaSatker;
@@ -348,22 +348,26 @@ export default function App() {
         {/* Content */}
         <div className="mx-auto max-w-[1600px] px-7 py-[25px] max-md:p-[15px]">
           {/* Pagehead Banner untuk Modul PPG */}
-          {isPpgPage && (
-            <div className="no-print mb-5 flex items-center justify-between gap-2.5 rounded-[2px] bg-[#07579f] px-[18px] py-[15px] text-white shadow-[0_7px_16px_rgba(27,53,85,0.11)] max-md:flex-col max-md:items-start">
-              <div>
-                <h1 className="m-0 text-[20px] font-semibold leading-snug text-white">
-                  {meta.title}
-                </h1>
-                <span className="text-[12px] text-[#dcecff]">
-                  {meta.subtitle}
+          {isPpgPage &&
+            !(
+              effectivePage === 'ppg-monev' &&
+              userRole === 'Evaluator (UPG Tingkat 2)'
+            ) && (
+              <div className="no-print mb-5 flex items-center justify-between gap-2.5 rounded-[2px] bg-[#07579f] px-[18px] py-[15px] text-white shadow-[0_7px_16px_rgba(27,53,85,0.11)] max-md:flex-col max-md:items-start">
+                <div>
+                  <h1 className="m-0 text-[20px] font-semibold leading-snug text-white">
+                    {meta.title}
+                  </h1>
+                  <span className="text-[12px] text-[#dcecff]">
+                    {meta.subtitle}
+                  </span>
+                </div>
+
+                <span className="rounded bg-[#edf2f7] px-[7px] py-1 text-[10px] font-semibold text-[#52647a] whitespace-nowrap">
+                  TAHUN PELAKSANAAN {year}
                 </span>
               </div>
-
-              <span className="rounded bg-[#edf2f7] px-[7px] py-1 text-[10px] font-semibold text-[#52647a] whitespace-nowrap">
-                TAHUN PELAKSANAAN {year}
-              </span>
-            </div>
-          )}
+            )}
 
           {/* Active Page */}
           {effectivePage === 'pengawasan-reguler' && (
