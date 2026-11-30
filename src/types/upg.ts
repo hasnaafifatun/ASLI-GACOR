@@ -178,21 +178,3 @@ export interface AuditKinerjaItem {
   notisi: string;
   laporan: string;
 }
-
-export type KupangSatkerStatus =
-  | 'Selesai Evaluasi'
-  | 'Proses Audit'
-  | 'Belum Diperiksa';
-
-export interface KupangWilayahSatker {
-  no: string;
-  uniqueId: string;
-  kodeSatker: number;
-  namaSatker: string;
-  jenis: 'Tingkat II' | 'Tingkat I';
-  upgLevel: UpgLevel;
-  isParent?: boolean;
-  defaultProgress: number;
-  defaultStatus: KupangSatkerStatus;
-}
-
