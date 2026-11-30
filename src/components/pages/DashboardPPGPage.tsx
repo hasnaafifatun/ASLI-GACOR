@@ -17,6 +17,7 @@ import {
   getMatrixRiskCategory,
   isRiskAssessmentComplete,
   MASTER_SATKER_LIST,
+  MIN_REQUIRED_RISKS,
   RISK_CONTROL_LIBRARY,
   UPG_LEVELS,
 } from '../../data/ppgData';
@@ -69,11 +70,15 @@ export function DashboardPPGPage({
     ).length;
     const incompleteRisksCount = totalRisks - completedRisksCount;
     const isSatkerComplete =
-      totalRisks > 0 && completedRisksCount === totalRisks;
+      totalRisks >= MIN_REQUIRED_RISKS && completedRisksCount === totalRisks;
     const satkerStatusLabel = isSatkerComplete ? 'SELESAI' : 'BELUM SELESAI';
     const riskCompletionPct =
       totalRisks > 0
-        ? ((completedRisksCount / totalRisks) * 100).toFixed(0)
+        ? (
+            (Math.min(completedRisksCount, MIN_REQUIRED_RISKS) /
+              Math.max(totalRisks, MIN_REQUIRED_RISKS)) *
+            100
+          ).toFixed(0)
         : '0';
 
     let ownEfektif = 0;
@@ -113,23 +118,23 @@ export function DashboardPPGPage({
 
     return (
       <div className="space-y-5">
-        <div className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9eef4] pb-3">
+        <div className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eef5] pb-3.5">
             <div>
-              <h2 className="m-0 text-[16px] font-bold text-[#1d3554]">
+              <h2 className="m-0 text-[16px] font-bold tracking-[-0.01em] text-[#0f294a]">
                 Monitoring Pelaksanaan Penilaian Risiko Gratifikasi
               </h2>
-              <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
+              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
                 Satuan Kerja:{' '}
                 <b className="text-[#1762b5]">{ownSatker.upgLevel}</b> —{' '}
-                <b className="text-[#243247]">{ownSatker.namaSatker}</b> (hanya
+                <b className="text-[#1e293b]">{ownSatker.namaSatker}</b> (hanya
                 menampilkan data penilaian satker Anda sendiri).
               </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenRiskFormForSatker(ownSatker.uniqueId)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-[#1762b5] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0d559f] whitespace-nowrap"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 py-2 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] whitespace-nowrap"
             >
               <PlusCircle className="h-4 w-4" />
               <span>Isi / Edit Penilaian Risiko</span>
@@ -137,9 +142,9 @@ export function DashboardPPGPage({
           </div>
 
           {/* Ringkasan KPI Satker */}
-          <div className="mb-5 grid grid-cols-4 gap-3 max-xl:grid-cols-2 max-sm:grid-cols-1">
+          <div className="mb-5 grid grid-cols-4 gap-3.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
             <div
-              className={`rounded-[6px] border p-3.5 ${
+              className={`rounded-xl border p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)] ${
                 isSatkerComplete
                   ? 'border-[#b7e2cb] bg-[#f4fbf7]'
                   : 'border-[#f0d79d] bg-[#fffcf2]'
@@ -155,85 +160,86 @@ export function DashboardPPGPage({
                     Status Penilaian Satker
                   </div>
                   <div
-                    className={`mt-1 text-[20px] font-bold ${
+                    className={`mt-1 text-[20px] font-extrabold tracking-tight ${
                       isSatkerComplete ? 'text-[#135c35]' : 'text-[#785716]'
                     }`}
                   >
                     {satkerStatusLabel}
                   </div>
-                  <div className="text-[11px] text-[#718096]">
+                  <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                     {completedRisksCount} dari {totalRisks} risiko selesai
+                    (min. {MIN_REQUIRED_RISKS})
                   </div>
                 </div>
                 <div
-                  className={`grid h-9 w-9 place-items-center rounded-lg ${
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
                     isSatkerComplete
                       ? 'bg-[#e3f5eb] text-[#198754]'
                       : 'bg-[#fff2d8] text-[#d99116]'
                   }`}
                 >
                   {isSatkerComplete ? (
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-5 w-5" />
                   ) : (
-                    <Clock className="h-4 w-4" />
+                    <Clock className="h-5 w-5" />
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-3.5">
+            <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#718096]">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
                     Risiko Teridentifikasi
                   </div>
-                  <div className="mt-1 text-[24px] font-bold text-[#1d3554] tabular-nums">
+                  <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#0f294a]">
                     {totalRisks}
                   </div>
-                  <div className="text-[11px] text-[#718096]">
+                  <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                     dari {RISK_CONTROL_LIBRARY.length} risiko pustaka
                   </div>
                 </div>
-                <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#eaf2fc] text-[#1762b5]">
-                  <ShieldAlert className="h-4 w-4" />
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2fc] text-[#1762b5]">
+                  <ShieldAlert className="h-5 w-5" />
                 </div>
               </div>
             </div>
 
-            <div className="rounded-[6px] border border-[#b7e2cb] bg-[#f4fbf7] p-3.5">
+            <div className="rounded-xl border border-[#b7e2cb] bg-[#f4fbf7] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-wide text-[#137a45]">
                     Kontrol Efektif
                   </div>
-                  <div className="mt-1 text-[24px] font-bold text-[#135c35] tabular-nums">
+                  <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#135c35]">
                     {ownEfektif}
                   </div>
-                  <div className="text-[11px] text-[#198754]">
+                  <div className="mt-0.5 text-[11.5px] text-[#198754]">
                     dari {totalControls} kontrol wajib
                   </div>
                 </div>
-                <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#e3f5eb] text-[#198754]">
-                  <FileCheck2 className="h-4 w-4" />
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e3f5eb] text-[#198754]">
+                  <FileCheck2 className="h-5 w-5" />
                 </div>
               </div>
             </div>
 
-            <div className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-3.5">
+            <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#718096]">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
                     Persentase Selesai
                   </div>
-                  <div className="mt-1 text-[24px] font-bold text-[#1762b5] tabular-nums">
+                  <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#1762b5]">
                     {riskCompletionPct}%
                   </div>
-                  <div className="text-[11px] text-[#718096]">
+                  <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                     Progres penilaian risiko
                   </div>
                 </div>
-                <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#eaf2fc] text-[#1762b5]">
-                  <Percent className="h-4 w-4" />
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2fc] text-[#1762b5]">
+                  <Percent className="h-5 w-5" />
                 </div>
               </div>
             </div>
@@ -312,15 +318,15 @@ export function DashboardPPGPage({
           </div>
 
           {/* Tabel Daftar Penilaian Risiko Satker Sendiri */}
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="m-0 text-[14px] font-bold text-[#1d3554]">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h3 className="m-0 text-[14.5px] font-bold text-[#0f294a]">
               Daftar Penilaian Risiko Gratifikasi — {ownSatker.namaSatker}
             </h3>
             {ownAssessments.length > 0 && (
               <button
                 type="button"
                 onClick={() => setDetailSatker(ownSatker)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#08a9c4] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#08a9c4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
               >
                 <Eye className="h-3.5 w-3.5" />
                 <span>Ringkasan Lengkap</span>
@@ -328,7 +334,7 @@ export function DashboardPPGPage({
             )}
           </div>
 
-          <div className="overflow-auto rounded-[6px] border border-[#dce3eb]">
+          <div className="overflow-auto rounded-xl border border-[#dce5f0]">
             <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr>
@@ -343,7 +349,7 @@ export function DashboardPPGPage({
                   ].map((h) => (
                     <th
                       key={h}
-                      className="whitespace-nowrap border-b border-[#e3e8ee] bg-[#f4f7fa] px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.35px] text-[#45566c]"
+                      className="whitespace-nowrap border-b border-[#e2e8f0] bg-[#f1f5f9] px-3.5 py-3 text-left text-[11.5px] font-bold uppercase tracking-wide text-[#475569]"
                     >
                       {h}
                     </th>
@@ -355,7 +361,7 @@ export function DashboardPPGPage({
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-4 py-8 text-center text-[13px] text-[#718096]"
+                      className="px-4 py-10 text-center text-[13px] text-[#64748b]"
                     >
                       Belum ada penilaian risiko gratifikasi tersimpan untuk{' '}
                       <b>{ownSatker.namaSatker}</b>. Klik tombol{' '}
@@ -379,20 +385,20 @@ export function DashboardPPGPage({
                     return (
                       <tr
                         key={rec.id}
-                        className="last:[&>td]:border-b-0 hover:bg-[#fafcff]"
+                        className="transition-colors last:[&>td]:border-b-0 hover:bg-[#f8fbff]"
                       >
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] tabular-nums">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#475569] tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px] whitespace-nowrap">
-                          <span className="font-mono-num rounded bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] whitespace-nowrap">
+                          <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-0.5 text-[11px] font-bold text-white">
                             {rec.kodeRisiko}
                           </span>
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] text-[#243247]">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] text-[#1e293b]">
                           {rec.pernyataanRisiko}
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px] whitespace-nowrap">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] whitespace-nowrap">
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${getCategoryBadgeClass(
                               inhCat
@@ -401,7 +407,7 @@ export function DashboardPPGPage({
                             {inhCat ?? '—'}
                           </span>
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px] whitespace-nowrap">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] whitespace-nowrap">
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${getCategoryBadgeClass(
                               resCat
@@ -410,9 +416,9 @@ export function DashboardPPGPage({
                             {resCat ?? '—'}
                           </span>
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px] whitespace-nowrap">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] whitespace-nowrap">
                           <span
-                            className={`inline-block rounded-[20px] px-2.5 py-0.5 text-[11px] font-bold ${
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               complete
                                 ? 'bg-[#e3f5eb] text-[#137a45]'
                                 : 'bg-[#fff2d8] text-[#9a6500]'
@@ -421,7 +427,7 @@ export function DashboardPPGPage({
                             {complete ? 'SELESAI' : 'BELUM SELESAI'}
                           </span>
                         </td>
-                        <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px] whitespace-nowrap">
+                        <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px] whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() =>
@@ -430,7 +436,7 @@ export function DashboardPPGPage({
                                 rec.kodeRisiko
                               )
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#1762b5] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] hover:bg-[#eef5fc]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#9ec2eb] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                             <span>Edit</span>
@@ -452,13 +458,13 @@ export function DashboardPPGPage({
           onClose={() => setDetailSatker(null)}
           showFooter={false}
         >
-          <div className="space-y-4 text-[13px] text-[#243247]">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#dce3eb] bg-[#f7faff] p-3">
+          <div className="space-y-4 text-[13px] text-[#1e293b]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce5f0] bg-[#f7faff] p-3.5">
               <div>
                 <div className="text-[11px] font-bold uppercase text-[#52647a]">
                   Identitas Satker
                 </div>
-                <div className="font-bold text-[#1d3554]">
+                <div className="font-bold text-[#0f294a]">
                   {ownSatker.upgLevel} — {ownSatker.namaSatker}
                 </div>
               </div>
@@ -468,7 +474,7 @@ export function DashboardPPGPage({
                   setDetailSatker(null);
                   onOpenRiskFormForSatker(ownSatker.uniqueId);
                 }}
-                className="cursor-pointer rounded border border-[#1762b5] bg-[#1762b5] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0d559f]"
+                className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f]"
               >
                 Edit / Tambah Penilaian
               </button>
@@ -490,14 +496,14 @@ export function DashboardPPGPage({
               return (
                 <div
                   key={rec.id}
-                  className="space-y-3 rounded-[6px] border border-[#dce3eb] bg-white p-3.5"
+                  className="space-y-3 rounded-xl border border-[#dce5f0] bg-white p-4"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#e9eef4] pb-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#e8eef5] pb-2.5">
                     <div>
-                      <span className="font-mono-num rounded bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
+                      <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-0.5 text-[11px] font-bold text-white">
                         {rec.kodeRisiko}
                       </span>
-                      <div className="mt-1 font-semibold text-[#1d3554]">
+                      <div className="mt-1.5 font-semibold text-[#0f294a]">
                         {rec.pernyataanRisiko}
                       </div>
                     </div>
@@ -516,17 +522,17 @@ export function DashboardPPGPage({
                     {rec.controls.map((c, i) => (
                       <div
                         key={i}
-                        className="rounded border border-[#e3e8ee] bg-[#f8fafc] p-2.5 text-[12px]"
+                        className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px]"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold text-[#243247]">
+                          <span className="font-bold text-[#1e293b]">
                             {c.controlName}
                           </span>
-                          <span className="rounded bg-[#e7f0fc] px-2 py-0.5 text-[11px] font-bold text-[#1762b5]">
+                          <span className="rounded-md bg-[#e7f0fc] px-2 py-0.5 text-[11px] font-bold text-[#1762b5]">
                             {c.klaimEfektivitas} · {c.tahun} ({c.periode})
                           </span>
                         </div>
-                        <div className="mt-1 text-[#52647a]">
+                        <div className="mt-1 text-[#475569]">
                           Catatan: {c.catatanKlaim || '—'}
                         </div>
                         {c.buktiKlaim && (
@@ -545,7 +551,7 @@ export function DashboardPPGPage({
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
-                    <div className="rounded border border-[#dce3eb] bg-[#f7faff] p-2.5 text-[12px]">
+                    <div className="rounded-lg border border-[#dce5f0] bg-[#f7faff] p-3 text-[12px]">
                       <div className="font-bold text-[#52647a]">
                         Risiko Inherent
                       </div>
@@ -564,7 +570,7 @@ export function DashboardPPGPage({
                       </div>
                     </div>
 
-                    <div className="rounded border border-[#dce3eb] bg-[#f7faff] p-2.5 text-[12px]">
+                    <div className="rounded-lg border border-[#dce5f0] bg-[#f7faff] p-3 text-[12px]">
                       <div className="font-bold text-[#52647a]">
                         Risiko Residual
                       </div>
@@ -591,7 +597,7 @@ export function DashboardPPGPage({
               <button
                 type="button"
                 onClick={() => setDetailSatker(null)}
-                className="cursor-pointer rounded border border-[#1762b5] bg-[#1762b5] px-4 py-1.5 text-[13px] font-semibold text-white"
+                className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#0d559f]"
               >
                 Tutup
               </button>
@@ -621,9 +627,9 @@ export function DashboardPPGPage({
     const satkerAssessments = scopedAssessments.filter(
       (a) => a.satkerUniqueId === satker.uniqueId
     );
-    const hasAssessment = satkerAssessments.length > 0;
     const allComplete =
-      hasAssessment && satkerAssessments.every(isRiskAssessmentComplete);
+      satkerAssessments.length >= MIN_REQUIRED_RISKS &&
+      satkerAssessments.every(isRiskAssessmentComplete);
     const statusPenilaian: 'SELESAI' | 'BELUM SELESAI' = allComplete
       ? 'SELESAI'
       : 'BELUM SELESAI';
@@ -699,15 +705,15 @@ export function DashboardPPGPage({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9eef4] pb-3">
+      <div className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eef5] pb-3.5">
           <div>
-            <h2 className="m-0 text-[16px] font-bold text-[#1d3554]">
+            <h2 className="m-0 text-[16px] font-bold tracking-[-0.01em] text-[#0f294a]">
               {userRole === 'Evaluator (UPG Tingkat 2)'
                 ? 'Monitoring Pelaksanaan Penilaian Risiko Gratifikasi Satker (UPG Tingkat 3)'
                 : 'Monitoring Pelaksanaan Penilaian Risiko Gratifikasi Seluruh Satker'}
             </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
+            <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
               {userRole === 'Evaluator (UPG Tingkat 2)'
                 ? 'Lingkup Evaluator (UPG Tingkat 2): hanya menampilkan satker UPG Tingkat 3 yang dievaluasi.'
                 : 'Ringkasan dan status aktual berdasarkan data yang disimpan dari formulir Penilaian Risiko Gratifikasi.'}
@@ -717,7 +723,7 @@ export function DashboardPPGPage({
             <button
               type="button"
               onClick={onOpenNewRiskForm}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-[#1762b5] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0d559f] whitespace-nowrap"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 py-2 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] whitespace-nowrap"
             >
               <PlusCircle className="h-4 w-4" />
               <span>Isi Penilaian Risiko</span>
@@ -726,79 +732,79 @@ export function DashboardPPGPage({
         </div>
 
         {/* Row 1: 4 Summary Cards */}
-        <div className="mb-4 grid grid-cols-4 gap-3 max-xl:grid-cols-2 max-sm:grid-cols-1">
-          <div className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-3.5">
+        <div className="mb-4 grid grid-cols-4 gap-3.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
+          <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#718096]">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
                   Jumlah Seluruh Satker
                 </div>
-                <div className="mt-1 text-[24px] font-bold text-[#1d3554] tabular-nums">
+                <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#0f294a]">
                   {totalSatker}
                 </div>
-                <div className="text-[11px] text-[#718096]">
+                <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                   {userRole === 'Evaluator (UPG Tingkat 2)'
                     ? 'Khusus UPG Tingkat 3'
                     : 'UPG Tingkat 1, 2, dan 3'}
                 </div>
               </div>
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#eaf2fc] text-[#1762b5]">
-                <Building2 className="h-4 w-4" />
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2fc] text-[#1762b5]">
+                <Building2 className="h-5 w-5" />
               </div>
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#b7e2cb] bg-[#f4fbf7] p-3.5">
+          <div className="rounded-xl border border-[#b7e2cb] bg-[#f4fbf7] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wide text-[#137a45]">
                   Satker Sudah Menilai
                 </div>
-                <div className="mt-1 text-[24px] font-bold text-[#135c35] tabular-nums">
+                <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#135c35]">
                   {completedSatkerCount}
                 </div>
-                <div className="text-[11px] text-[#198754]">Status SELESAI</div>
+                <div className="mt-0.5 text-[11.5px] text-[#198754]">Status SELESAI</div>
               </div>
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#e3f5eb] text-[#198754]">
-                <CheckCircle2 className="h-4 w-4" />
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e3f5eb] text-[#198754]">
+                <CheckCircle2 className="h-5 w-5" />
               </div>
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#f0d79d] bg-[#fffcf2] p-3.5">
+          <div className="rounded-xl border border-[#f0d79d] bg-[#fffcf2] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wide text-[#9a6500]">
                   Satker Belum Menilai
                 </div>
-                <div className="mt-1 text-[24px] font-bold text-[#785716] tabular-nums">
+                <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#785716]">
                   {incompleteSatkerCount}
                 </div>
-                <div className="text-[11px] text-[#9a6500]">
+                <div className="mt-0.5 text-[11.5px] text-[#9a6500]">
                   Status BELUM SELESAI
                 </div>
               </div>
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#fff2d8] text-[#d99116]">
-                <Clock className="h-4 w-4" />
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff2d8] text-[#d99116]">
+                <Clock className="h-5 w-5" />
               </div>
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-3.5">
+          <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-4 shadow-[0_1px_2px_rgba(15,41,74,0.03)]">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#718096]">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
                   Persentase Penyelesaian
                 </div>
-                <div className="mt-1 text-[24px] font-bold text-[#1762b5] tabular-nums">
+                <div className="font-mono-num mt-1 text-[24px] font-extrabold leading-tight text-[#1762b5]">
                   {completionPct}%
                 </div>
-                <div className="text-[11px] text-[#718096]">
+                <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                   {completedSatkerCount} dari {totalSatker} satker
                 </div>
               </div>
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#eaf2fc] text-[#1762b5]">
-                <Percent className="h-4 w-4" />
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2fc] text-[#1762b5]">
+                <Percent className="h-5 w-5" />
               </div>
             </div>
           </div>
@@ -806,66 +812,66 @@ export function DashboardPPGPage({
 
         {/* Row 2 of KPIs: Risks & 4 Control Claim statuses */}
         <div className="mb-5 grid grid-cols-5 gap-3 max-xl:grid-cols-3 max-sm:grid-cols-1">
-          <div className="rounded-[6px] border border-[#dce3eb] bg-white p-3">
-            <div className="flex items-center justify-between text-[11px] font-bold text-[#52647a]">
+          <div className="rounded-xl border border-[#dce5f0] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,41,74,0.02)]">
+            <div className="flex items-center justify-between text-[11px] font-bold text-[#475569]">
               <span>Risiko Teridentifikasi</span>
-              <ShieldAlert className="h-3.5 w-3.5 text-[#1762b5]" />
+              <ShieldAlert className="h-4 w-4 text-[#1762b5]" />
             </div>
-            <div className="mt-1 text-[20px] font-bold text-[#1d3554] tabular-nums">
+            <div className="font-mono-num mt-1.5 text-[21px] font-extrabold text-[#0f294a]">
               {totalIdentifiedRisks}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#b7e2cb] bg-white p-3">
+          <div className="rounded-xl border border-[#b7e2cb] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,41,74,0.02)]">
             <div className="flex items-center justify-between text-[11px] font-bold text-[#137a45]">
               <span>Klaim Efektif</span>
-              <FileCheck2 className="h-3.5 w-3.5 text-[#198754]" />
+              <FileCheck2 className="h-4 w-4 text-[#198754]" />
             </div>
-            <div className="mt-1 text-[20px] font-bold text-[#137a45] tabular-nums">
+            <div className="font-mono-num mt-1.5 text-[21px] font-extrabold text-[#137a45]">
               {claimEfektif}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#f0d79d] bg-white p-3">
+          <div className="rounded-xl border border-[#f0d79d] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,41,74,0.02)]">
             <div className="flex items-center justify-between text-[11px] font-bold text-[#9a6500]">
               <span>Klaim Sebagian Efektif</span>
-              <AlertTriangle className="h-3.5 w-3.5 text-[#d99116]" />
+              <AlertTriangle className="h-4 w-4 text-[#d99116]" />
             </div>
-            <div className="mt-1 text-[20px] font-bold text-[#9a6500] tabular-nums">
+            <div className="font-mono-num mt-1.5 text-[21px] font-extrabold text-[#9a6500]">
               {claimSebagian}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#f5c2c7] bg-white p-3">
+          <div className="rounded-xl border border-[#f5c2c7] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,41,74,0.02)]">
             <div className="flex items-center justify-between text-[11px] font-bold text-[#b4232c]">
               <span>Klaim Tidak Efektif</span>
-              <XCircle className="h-3.5 w-3.5 text-[#dc3545]" />
+              <XCircle className="h-4 w-4 text-[#dc3545]" />
             </div>
-            <div className="mt-1 text-[20px] font-bold text-[#b4232c] tabular-nums">
+            <div className="font-mono-num mt-1.5 text-[21px] font-extrabold text-[#b4232c]">
               {claimTidakEfektif}
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#dce3eb] bg-white p-3">
+          <div className="rounded-xl border border-[#dce5f0] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,41,74,0.02)]">
             <div className="flex items-center justify-between text-[11px] font-bold text-[#64748b]">
               <span>Kontrol Belum Dinilai</span>
-              <Clock className="h-3.5 w-3.5 text-[#64748b]" />
+              <Clock className="h-4 w-4 text-[#64748b]" />
             </div>
-            <div className="mt-1 text-[20px] font-bold text-[#475569] tabular-nums">
+            <div className="font-mono-num mt-1.5 text-[21px] font-extrabold text-[#475569]">
               {claimBelumDinilai}
             </div>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-[6px] border border-[#e3e8ee] bg-[#f8fafc] p-3">
-          <label className="flex items-center gap-1.5 text-[12px] font-bold text-[#45566c]">
+        <div className="mb-3.5 flex flex-wrap items-center gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+          <label className="flex items-center gap-2 text-[12px] font-bold text-[#475569]">
             Tingkat UPG
             <select
               value={effectiveUpgFilter}
               disabled={isSingleLevelLocked}
               onChange={(e) => setUpgFilter(e.target.value)}
-              className="rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[13px] font-normal text-[#243247] disabled:bg-[#eef2f6] disabled:font-semibold"
+              className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13px] font-medium text-[#1e293b] disabled:bg-[#eef2f6] disabled:font-semibold"
             >
               {!isSingleLevelLocked && (
                 <option value="ALL">Semua Tingkat UPG</option>
@@ -878,23 +884,23 @@ export function DashboardPPGPage({
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 text-[12px] font-bold text-[#45566c]">
+          <label className="flex items-center gap-2 text-[12px] font-bold text-[#475569]">
             Nama Satker
             <input
               type="search"
               value={satkerSearch}
               onChange={(e) => setSatkerSearch(e.target.value)}
               placeholder="Cari nama satker..."
-              className="min-w-[210px] rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[13px] font-normal text-[#243247]"
+              className="min-w-[220px] rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13px] font-normal text-[#1e293b]"
             />
           </label>
 
-          <label className="flex items-center gap-1.5 text-[12px] font-bold text-[#45566c]">
+          <label className="flex items-center gap-2 text-[12px] font-bold text-[#475569]">
             Status Penilaian
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[13px] font-normal text-[#243247]"
+              className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13px] font-medium text-[#1e293b]"
             >
               <option value="ALL">Semua Status</option>
               <option value="SELESAI">SELESAI</option>
@@ -904,7 +910,7 @@ export function DashboardPPGPage({
         </div>
 
         {/* Satker Monitoring Table */}
-        <div className="overflow-auto rounded-[6px] border border-[#dce3eb]">
+        <div className="overflow-auto rounded-xl border border-[#dce5f0]">
           <table className="w-full min-w-[880px] border-collapse">
             <thead>
               <tr>
@@ -918,7 +924,7 @@ export function DashboardPPGPage({
                 ].map((h) => (
                   <th
                     key={h}
-                    className="whitespace-nowrap border-b border-[#e3e8ee] bg-[#f4f7fa] px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.35px] text-[#45566c]"
+                    className="whitespace-nowrap border-b border-[#e2e8f0] bg-[#f1f5f9] px-3.5 py-3 text-left text-[11.5px] font-bold uppercase tracking-wide text-[#475569]"
                   >
                     {h}
                   </th>
@@ -930,7 +936,7 @@ export function DashboardPPGPage({
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-4 py-8 text-center text-[13px] text-[#718096]"
+                    className="px-4 py-10 text-center text-[13px] text-[#64748b]"
                   >
                     Tidak ada satker yang sesuai filter.
                   </td>
@@ -939,23 +945,23 @@ export function DashboardPPGPage({
                 filteredRows.map((row, idx) => (
                   <tr
                     key={row.satker.uniqueId}
-                    className="last:[&>td]:border-b-0 hover:bg-[#fafcff]"
+                    className="transition-colors last:[&>td]:border-b-0 hover:bg-[#f8fbff]"
                   >
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] tabular-nums">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#475569] tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] whitespace-nowrap font-semibold text-[#1762b5]">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] whitespace-nowrap font-semibold text-[#1762b5]">
                       {row.satker.upgLevel}
                     </td>
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] font-medium text-[#243247]">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-medium text-[#1e293b]">
                       {row.satker.namaSatker}
                     </td>
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[13px] tabular-nums">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-semibold text-[#0f294a] tabular-nums">
                       {row.jumlahRisiko}
                     </td>
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px]">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
                       <span
-                        className={`inline-block rounded-[20px] px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                           row.statusPenilaian === 'SELESAI'
                             ? 'bg-[#e3f5eb] text-[#137a45]'
                             : 'bg-[#fff2d8] text-[#9a6500]'
@@ -964,12 +970,12 @@ export function DashboardPPGPage({
                         {row.statusPenilaian}
                       </span>
                     </td>
-                    <td className="border-b border-[#e3e8ee] px-3 py-2.5 text-[12px]">
+                    <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setDetailSatker(row.satker)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#08a9c4] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd]"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#08a9c4] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>Detail</span>
@@ -980,7 +986,7 @@ export function DashboardPPGPage({
                             onClick={() =>
                               onOpenRiskFormForSatker(row.satker.uniqueId)
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#1762b5] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] hover:bg-[#eef5fc]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#9ec2eb] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                             <span>Edit</span>
@@ -1008,13 +1014,13 @@ export function DashboardPPGPage({
         showFooter={false}
       >
         {visibleDetailSatker && (
-          <div className="space-y-4 text-[13px] text-[#243247]">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#dce3eb] bg-[#f7faff] p-3">
+          <div className="space-y-4 text-[13px] text-[#1e293b]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce5f0] bg-[#f7faff] p-3.5">
               <div>
                 <div className="text-[11px] font-bold uppercase text-[#52647a]">
                   Identitas Satker
                 </div>
-                <div className="font-bold text-[#1d3554]">
+                <div className="font-bold text-[#0f294a]">
                   {visibleDetailSatker.upgLevel} — {visibleDetailSatker.namaSatker}
                 </div>
               </div>
@@ -1026,7 +1032,7 @@ export function DashboardPPGPage({
                     setDetailSatker(null);
                     onOpenRiskFormForSatker(id);
                   }}
-                  className="cursor-pointer rounded border border-[#1762b5] bg-[#1762b5] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0d559f]"
+                  className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f]"
                 >
                   Edit / Tambah Penilaian
                 </button>
@@ -1034,7 +1040,7 @@ export function DashboardPPGPage({
             </div>
 
             {detailSatkerAssessments.length === 0 ? (
-              <div className="rounded border border-dashed border-[#cfd9e4] bg-[#f8fafc] p-5 text-center text-[13px] text-[#718096]">
+              <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-5 text-center text-[13px] text-[#64748b]">
                 Satker ini belum memiliki data penilaian risiko gratifikasi tersimpan.
               </div>
             ) : (
@@ -1054,14 +1060,14 @@ export function DashboardPPGPage({
                 return (
                   <div
                     key={rec.id}
-                    className="space-y-3 rounded-[6px] border border-[#dce3eb] bg-white p-3.5"
+                    className="space-y-3 rounded-xl border border-[#dce5f0] bg-white p-4"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#e9eef4] pb-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#e8eef5] pb-2.5">
                       <div>
-                        <span className="font-mono-num rounded bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-0.5 text-[11px] font-bold text-white">
                           {rec.kodeRisiko}
                         </span>
-                        <div className="mt-1 font-semibold text-[#1d3554]">
+                        <div className="mt-1.5 font-semibold text-[#0f294a]">
                           {rec.pernyataanRisiko}
                         </div>
                       </div>
@@ -1084,17 +1090,17 @@ export function DashboardPPGPage({
                         {rec.controls.map((c, i) => (
                           <div
                             key={i}
-                            className="rounded border border-[#e3e8ee] bg-[#f8fafc] p-2.5 text-[12px]"
+                            className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px]"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold text-[#243247]">
+                              <span className="font-bold text-[#1e293b]">
                                 {c.controlName}
                               </span>
-                              <span className="rounded bg-[#e7f0fc] px-2 py-0.5 text-[11px] font-bold text-[#1762b5]">
+                              <span className="rounded-md bg-[#e7f0fc] px-2 py-0.5 text-[11px] font-bold text-[#1762b5]">
                                 {c.klaimEfektivitas} · {c.tahun} ({c.periode})
                               </span>
                             </div>
-                            <div className="mt-1 text-[#52647a]">
+                            <div className="mt-1 text-[#475569]">
                               Catatan: {c.catatanKlaim || '—'}
                             </div>
                             {c.buktiKlaim && (
@@ -1114,7 +1120,7 @@ export function DashboardPPGPage({
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
-                      <div className="rounded border border-[#dce3eb] bg-[#f7faff] p-2.5 text-[12px]">
+                      <div className="rounded-lg border border-[#dce5f0] bg-[#f7faff] p-3 text-[12px]">
                         <div className="font-bold text-[#52647a]">
                           Risiko Inherent
                         </div>
@@ -1133,7 +1139,7 @@ export function DashboardPPGPage({
                         </div>
                       </div>
 
-                      <div className="rounded border border-[#dce3eb] bg-[#f7faff] p-2.5 text-[12px]">
+                      <div className="rounded-lg border border-[#dce5f0] bg-[#f7faff] p-3 text-[12px]">
                         <div className="font-bold text-[#52647a]">
                           Risiko Residual
                         </div>
@@ -1161,7 +1167,7 @@ export function DashboardPPGPage({
               <button
                 type="button"
                 onClick={() => setDetailSatker(null)}
-                className="cursor-pointer rounded border border-[#1762b5] bg-[#1762b5] px-4 py-1.5 text-[13px] font-semibold text-white"
+                className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#0d559f]"
               >
                 Tutup
               </button>

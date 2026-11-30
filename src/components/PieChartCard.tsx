@@ -49,11 +49,11 @@ export function PieChartCard({
     hoveredIndex !== null ? computedSlices[hoveredIndex] : null;
 
   return (
-    <div className="flex flex-col justify-between rounded-[7px] border border-[#dce3eb] bg-white p-4 shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-      <div className="mb-3 border-b border-[#e9eef4] pb-2">
-        <h3 className="m-0 text-[14px] font-bold text-[#1d3554]">{title}</h3>
+    <div className="flex flex-col justify-between rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+      <div className="mb-3.5 border-b border-[#edf2f7] pb-2.5">
+        <h3 className="m-0 text-[14.5px] font-bold text-[#0f294a]">{title}</h3>
         {subtitle && (
-          <p className="m-0 mt-0.5 text-[11px] text-[#718096]">{subtitle}</p>
+          <p className="m-0 mt-0.5 text-[11.5px] text-[#64748b]">{subtitle}</p>
         )}
       </div>
 

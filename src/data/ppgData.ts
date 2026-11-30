@@ -478,7 +478,109 @@ export const RISK_CONTROL_LIBRARY: RiskLibraryItem[] = [
       'Laporan UPG secara berjenjang',
     ],
   },
+  {
+    kodeRisiko: 'PPG.RK.16',
+    pernyataanRisiko:
+      'Panitera Pengganti atau petugas administrasi perkara menerima imbalan dari pihak berperkara atau kuasa hukum untuk membocorkan informasi jadwal sidang, susunan majelis, atau draf putusan sebelum diucapkan.',
+    klasifikasiRisiko: 'Penanganan Perkara',
+    prosesSubproses: 'Administrasi dan Kerahasiaan Informasi Perkara',
+    faktorPenyebab: 'Individu dan sistem informasi',
+    penyebabRisiko: [
+      'Hak akses terhadap dokumen perkara elektronik (SIPP/e-Court) belum diaudit secara berkala.',
+      'Kurangnya kesadaran aparatur mengenai kerahasiaan informasi perkara dan larangan gratifikasi.',
+    ],
+    dampakRisiko: [
+      'Kerahasiaan dan integritas proses peradilan terganggu.',
+      'Menimbulkan kerugian bagi pihak lain serta menurunkan kepercayaan publik terhadap putusan pengadilan.',
+    ],
+    mandatoryControls: [
+      'Penyusunan Pedoman Internal dan SOP',
+      'E-learning Peningkatan Pemahaman Gratifikasi',
+    ],
+  },
+  {
+    kodeRisiko: 'PPG.RK.17',
+    pernyataanRisiko:
+      'Petugas pengelolaan BMN atau pengelola aset menerima pemberian dari pihak ketiga dalam proses pemanfaatan, sewa, atau penghapusan Barang Milik Negara (BMN).',
+    klasifikasiRisiko: 'Pengelolaan Keuangan',
+    prosesSubproses: 'Pengelolaan dan Penghapusan BMN',
+    faktorPenyebab: 'Sistem dan interaksi eksternal',
+    penyebabRisiko: [
+      'Proses penilaian dan penghapusan BMN belum sepenuhnya transparan dan terdokumentasi terbuka.',
+      'Interaksi langsung antara pengurus BMN dengan pihak ketiga pembeli/penyewa tanpa pengawasan melekat.',
+    ],
+    dampakRisiko: [
+      'Nilai pemanfaatan atau penjualan BMN tidak optimal dan berpotensi merugikan keuangan negara.',
+      'Menimbulkan temuan pemeriksaan dan pelanggaran integritas pengelolaan aset.',
+    ],
+    mandatoryControls: [
+      'Penyusunan Pedoman Internal dan SOP',
+      'Laporan UPG secara berjenjang',
+    ],
+  },
+  {
+    kodeRisiko: 'PPG.RK.18',
+    pernyataanRisiko:
+      'Petugas layanan pos bantuan hukum (Posbakum) atau aparatur terkait menerima komisi atau imbalan dari lembaga pemberi bantuan hukum rekanan dalam penunjukan dan evaluasi kinerja Posbakum.',
+    klasifikasiRisiko: 'Pengadaan Barang dan Jasa',
+    prosesSubproses: 'Pengelolaan dan Evaluasi Layanan Posbakum',
+    faktorPenyebab: 'Sistem dan individu',
+    penyebabRisiko: [
+      'Mekanisme seleksi dan evaluasi berkala penyedia layanan Posbakum belum sepenuhnya objektif.',
+      'Hubungan kerja jangka panjang dengan lembaga mitra membuka peluang praktik pemberian imbalan.',
+    ],
+    dampakRisiko: [
+      'Kualitas layanan bantuan hukum bagi masyarakat tidak mampu menurun.',
+      'Terjadinya benturan kepentingan dan penyimpangan dalam pengelolaan anggaran Posbakum.',
+    ],
+    mandatoryControls: [
+      'Pembentukan Tim UPG',
+      'Sosialisasi internal kepada seluruh pegawai',
+    ],
+  },
+  {
+    kodeRisiko: 'PPG.RK.19',
+    pernyataanRisiko:
+      'Petugas layanan informasi (PPID) atau petugas arsip menerima uang terima kasih untuk mempercepat pencarian berkas perkara lama atau pemberian informasi publik.',
+    klasifikasiRisiko: 'Sektor Layanan Publik',
+    prosesSubproses: 'Layanan Informasi Publik (PPID) dan Kearsipan',
+    faktorPenyebab: 'Sistem',
+    penyebabRisiko: [
+      'Digitalisasi arsip perkara lama belum merata sehingga waktu layanan pencarian berkas tidak pasti.',
+      'Kurangnya sosialisasi kepada pemohon bahwa layanan informasi PPID bebas pungutan di luar tarif resmi.',
+    ],
+    dampakRisiko: [
+      'Terjadinya perlakuan diskriminatif terhadap pemohon informasi publik.',
+      'Menurunnya indeks kepuasan masyarakat dan integritas layanan pengadilan.',
+    ],
+    mandatoryControls: [
+      'Briefing PTSP',
+      'Sosialisasi internal kepada seluruh pegawai',
+    ],
+  },
+  {
+    kodeRisiko: 'PPG.RK.20',
+    pernyataanRisiko:
+      'Aparatur bagian teknologi informasi (TI) menerima hadiah atau fasilitas dari vendor perangkat lunak/keras terkait pemeliharaan sistem, pengadaan lisensi, atau dukungan teknis.',
+    klasifikasiRisiko: 'Pengadaan Barang dan Jasa',
+    prosesSubproses: 'Pengelolaan dan Pemeliharaan Sistem TI',
+    faktorPenyebab: 'Interaksi eksternal dan individu',
+    penyebabRisiko: [
+      'Ketergantungan teknis yang tinggi kepada vendor tertentu dalam pemeliharaan perangkat dan jaringan.',
+      'Belum adanya pakta integritas khusus dan pencatatan interaksi dalam layanan purnajual vendor TI.',
+    ],
+    dampakRisiko: [
+      'Keputusan spesifikasi teknis atau perpanjangan kontrak pemeliharaan menjadi tidak objektif.',
+      'Risiko keamanan data peradilan dan inefisiensi belanja teknologi informasi.',
+    ],
+    mandatoryControls: [
+      'Penyusunan Pedoman Internal dan SOP',
+      'E-learning Peningkatan Pemahaman Gratifikasi',
+    ],
+  },
 ];
+
+export const MIN_REQUIRED_RISKS = 10;
 
 export const PROBABILITY_OPTIONS = [
   {

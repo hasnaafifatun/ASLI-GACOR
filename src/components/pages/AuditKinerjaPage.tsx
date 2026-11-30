@@ -95,16 +95,16 @@ export function AuditKinerjaPage({
   };
 
   return (
-    <div className="overflow-hidden rounded-[6px] border border-[#dce3eb] bg-white shadow-[0_2px_6px_rgba(27,53,85,0.06)]">
-      {/* Header Bar sesuai gambar */}
-      <div className="flex items-center justify-between bg-[#07579f] px-5 py-3.5 text-white">
-        <h2 className="m-0 text-[16px] font-semibold uppercase tracking-tight text-white">
-          AUDIT KINERJA / DAFTAR OBRIK
+    <div className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white shadow-[0_1px_4px_rgba(15,41,74,0.05)]">
+      {/* Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#0c4a8c] via-[#1257a4] to-[#1762b5] px-5 py-4 text-white">
+        <h2 className="m-0 text-[16px] font-bold tracking-tight text-white">
+          Audit Kinerja / Daftar Obrik
         </h2>
         <button
           type="button"
           onClick={() => onNavigate('ppg-dashboard')}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-white/25 bg-white/10 px-3 py-1 text-[13px] font-semibold text-white hover:bg-white/20"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/25 bg-white/15 px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/25"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali</span>
@@ -112,13 +112,13 @@ export function AuditKinerjaPage({
       </div>
 
       {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e9eef4] px-5 py-3.5 text-[13px] text-[#52647a]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5ecf4] bg-[#f8fafc] px-5 py-3 text-[13px] text-[#475569]">
         <div className="flex items-center gap-2">
           <span>Tampilkan</span>
           <select
             value={entriesPerPage}
             onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-            className="border-0 border-b border-[#94a3b8] bg-transparent px-1 py-0.5 text-[13px] font-semibold text-[#243247] focus:outline-none"
+            className="rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[13px] font-semibold text-[#0f294a] focus:border-[#1762b5] focus:outline-none"
           >
             <option value={10}>10</option>
             <option value={25}>25</option>
@@ -127,112 +127,113 @@ export function AuditKinerjaPage({
           <span>entri</span>
         </div>
 
-        <label className="flex items-center gap-2 text-[13px] text-[#52647a]">
-          <Search className="h-3.5 w-3.5 text-[#718096]" />
-          <span>Cari :</span>
+        <label className="relative flex items-center text-[13px] text-[#475569]">
+          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#94a3b8]" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-[180px] border-0 border-b border-[#94a3b8] bg-transparent px-1 py-0.5 text-[13px] text-[#243247] focus:border-[#07579f] focus:outline-none"
+            placeholder="Cari tim, obrik, tanggal, status..."
+            aria-label="Cari audit kinerja"
+            className="w-[250px] max-sm:w-full rounded-lg border border-[#cbd5e1] bg-white py-1.5 pl-8.5 pr-3 text-[13px] text-[#0f294a] placeholder:text-[#94a3b8] focus:border-[#1762b5] focus:outline-none"
           />
         </label>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto px-5 pb-5 pt-2">
-        <table className="w-full min-w-[920px] border-collapse border border-[#e3e8ee]">
+      <div className="overflow-x-auto p-5">
+        <table className="w-full min-w-[920px] border-collapse overflow-hidden rounded-lg border border-[#e2e8f0]">
           <thead>
-            <tr className="bg-[#f8fafc] text-[#243247]">
-              <th className="w-[52px] border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+            <tr className="bg-[#f1f5f9] text-[#334155]">
+              <th className="w-[52px] border-b border-r border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 No
               </th>
-              <th className="w-[84px] border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="w-[88px] border-b border-r border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 Id.Team
               </th>
-              <th className="border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="border-b border-r border-[#e2e8f0] px-4 py-3 text-left text-[12px] font-bold uppercase tracking-wide">
                 Nama Obrik
               </th>
-              <th className="border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="border-b border-r border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 Tanggal Pelaksanaan
               </th>
-              <th className="w-[125px] border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="w-[140px] border-b border-r border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 Status
               </th>
-              <th className="w-[130px] border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="w-[130px] border-b border-r border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 LHE
               </th>
-              <th className="w-[260px] border border-[#e3e8ee] px-3 py-2.5 text-center text-[13px] font-semibold">
+              <th className="w-[265px] border-b border-[#e2e8f0] px-3 py-3 text-center text-[12px] font-bold uppercase tracking-wide">
                 Aksi
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-[#e2e8f0]">
             {displayed.length === 0 ? (
               <tr>
                 <td
                   colSpan={7}
-                  className="border border-[#e3e8ee] px-4 py-8 text-center text-[13px] text-[#718096]"
+                  className="px-4 py-10 text-center text-[13px] text-[#64748b]"
                 >
                   Tidak ada data obrik yang sesuai pencarian.
                 </td>
               </tr>
             ) : (
               displayed.map((item, idx) => (
-                <tr key={item.id} className="hover:bg-[#fafcff]">
-                  <td className="border border-[#e3e8ee] px-3 py-4 text-center text-[13px] tabular-nums">
+                <tr key={item.id} className="transition-colors hover:bg-[#f8fbff]">
+                  <td className="border-r border-[#e2e8f0] px-3 py-3.5 text-center text-[13px] tabular-nums text-[#475569]">
                     {idx + 1}
                   </td>
-                  <td className="border border-[#e3e8ee] px-3 py-4 text-center text-[13px] tabular-nums">
+                  <td className="border-r border-[#e2e8f0] px-3 py-3.5 text-center font-mono-num text-[12.5px] font-semibold text-[#334155]">
                     {item.idTeam}
                   </td>
-                  <td className="border border-[#e3e8ee] px-4 py-4 text-[13px] font-bold text-[#143666]">
+                  <td className="border-r border-[#e2e8f0] px-4 py-3.5 text-[13.5px] font-bold text-[#0f294a]">
                     {item.namaObrik}
                   </td>
-                  <td className="border border-[#e3e8ee] px-3 py-4 text-center text-[13px] text-[#243247]">
+                  <td className="border-r border-[#e2e8f0] px-3 py-3.5 text-center text-[13px] text-[#334155]">
                     {item.tanggalPelaksanaan}
                   </td>
-                  <td className="border border-[#e3e8ee] px-3 py-4 text-center text-[13px] text-[#243247]">
+                  <td className="border-r border-[#e2e8f0] px-3 py-3.5 text-center text-[13px] font-medium text-[#334155]">
                     {item.status}
                   </td>
-                  <td className="border border-[#e3e8ee] px-3 py-4 text-center text-[12px]">
+                  <td className="border-r border-[#e2e8f0] px-3 py-3.5 text-center text-[12px]">
                     {item.lhePdf ? (
-                      <div className="flex flex-col items-center gap-1">
+                      <div className="flex flex-col items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openModal(item, 'previewLhe')}
-                          className="inline-flex cursor-pointer flex-col items-center hover:opacity-80"
+                          className="inline-flex cursor-pointer flex-col items-center transition-opacity hover:opacity-80"
                           title={item.lhePdf}
                         >
-                          <div className="flex h-9 w-8 items-center justify-center rounded border border-[#198754] bg-[#edf8f2] text-[9px] font-extrabold text-[#198754]">
+                          <div className="flex h-9 w-8 items-center justify-center rounded-md border border-[#84d1a3] bg-[#eaf8f0] text-[9.5px] font-extrabold text-[#156936] shadow-2xs">
                             PDF
                           </div>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteLhe(item)}
-                          className="cursor-pointer border-0 bg-transparent p-0 text-[12px] text-[#243247] hover:text-[#dc3545] hover:underline"
+                          className="cursor-pointer border-0 bg-transparent p-0 text-[11.5px] font-medium text-[#64748b] hover:text-[#dc3545] hover:underline"
                         >
-                          [Hapus]
+                          Hapus
                         </button>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => openModal(item, 'uploadLhe')}
-                        className="inline-flex cursor-pointer items-center justify-center gap-1 rounded bg-[#0b69c7] px-2.5 py-2 text-[11px] font-bold uppercase leading-tight text-white hover:bg-[#0853a0]"
+                        className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1762b5] px-3 py-2 text-[11px] font-bold uppercase leading-tight text-white transition-colors hover:bg-[#0d559f]"
                       >
                         <Upload className="h-3.5 w-3.5 shrink-0" />
-                        <span>UNGGAH DOKUMEN</span>
+                        <span>Unggah</span>
                       </button>
                     )}
                   </td>
-                  <td className="border border-[#e3e8ee] px-2.5 py-2.5">
+                  <td className="px-3 py-3">
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => openModal(item, 'kinerja')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#2e9c40] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#2e9c40] hover:bg-[#effaf1]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#a3d9ae] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1e7e34] transition-colors hover:bg-[#effaf1]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Kinerja</span>
@@ -240,7 +241,7 @@ export function AuditKinerjaPage({
                       <button
                         type="button"
                         onClick={() => openModal(item, 'kendaliMutu')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#8e24aa] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#8e24aa] hover:bg-[#f9effb]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#d4a5e4] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#7b1fa2] transition-colors hover:bg-[#f9effb]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Kendali Mutu</span>
@@ -248,7 +249,7 @@ export function AuditKinerjaPage({
                       <button
                         type="button"
                         onClick={() => openModal(item, 'monitoringZI')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#d6b000] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#b29000] hover:bg-[#fefbea]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#ebd37d] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#946800] transition-colors hover:bg-[#fefbea]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Monitoring ZI</span>
@@ -256,7 +257,7 @@ export function AuditKinerjaPage({
                       <button
                         type="button"
                         onClick={() => openModal(item, 'hasil')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#08a9c4] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#08a9c4] hover:bg-[#f0fbfd]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#8fd7e4] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#068298] transition-colors hover:bg-[#f0fbfd]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Hasil</span>
@@ -264,7 +265,7 @@ export function AuditKinerjaPage({
                       <button
                         type="button"
                         onClick={() => openModal(item, 'notisi')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#d99116] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#c27d08] hover:bg-[#fff8eb]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#f2cc8c] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#a86900] transition-colors hover:bg-[#fff8eb]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Notisi</span>
@@ -272,7 +273,7 @@ export function AuditKinerjaPage({
                       <button
                         type="button"
                         onClick={() => openModal(item, 'laporan')}
-                        className="flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#e53935] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#e53935] hover:bg-[#fdeeee]"
+                        className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-[#f1a9a7] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#c62828] transition-colors hover:bg-[#fdeeee]"
                       >
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <span>Laporan</span>

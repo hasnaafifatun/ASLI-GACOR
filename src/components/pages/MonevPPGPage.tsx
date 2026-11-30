@@ -1321,7 +1321,7 @@ export function MonevPPGPage({
       )}
 
       {/* Toolbar & View Switcher */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#dce3eb] bg-white px-4 py-3 shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -1329,10 +1329,10 @@ export function MonevPPGPage({
               setActiveTab('tahunan');
               setIsEditing(false);
             }}
-            className={`cursor-pointer rounded border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+            className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-[12px] font-bold transition-colors ${
               activeTab === 'tahunan'
-                ? 'border-[#1f4e78] bg-[#1f4e78] text-white'
-                : 'border-[#ccd7e3] bg-[#f8fafc] text-[#45566c] hover:bg-[#edf2f7]'
+                ? 'border-[#154373] bg-[#154373] text-white shadow-2xs'
+                : 'border-[#cbd5e1] bg-[#f8fafc] text-[#475569] hover:bg-[#edf2f7]'
             }`}
           >
             Matriks Evaluasi Tahunan PPG
@@ -1343,10 +1343,10 @@ export function MonevPPGPage({
               setActiveTab('triwulanan');
               setIsEditing(false);
             }}
-            className={`cursor-pointer rounded border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+            className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-[12px] font-bold transition-colors ${
               activeTab === 'triwulanan'
-                ? 'border-[#1f4e78] bg-[#1f4e78] text-white'
-                : 'border-[#ccd7e3] bg-[#f8fafc] text-[#45566c] hover:bg-[#edf2f7]'
+                ? 'border-[#154373] bg-[#154373] text-white shadow-2xs'
+                : 'border-[#cbd5e1] bg-[#f8fafc] text-[#475569] hover:bg-[#edf2f7]'
             }`}
           >
             Matriks Monitoring Triwulanan (TW I–IV)
@@ -1359,10 +1359,10 @@ export function MonevPPGPage({
               <button
                 type="button"
                 onClick={() => setIsEditing((prev) => !prev)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
                   isEditing
                     ? 'border-[#d99116] bg-[#fff8e8] text-[#9a6500]'
-                    : 'border-[#1762b5] bg-white text-[#1762b5] hover:bg-[#eef5fc]'
+                    : 'border-[#9ec2eb] bg-white text-[#1762b5] hover:bg-[#eef5fc]'
                 }`}
               >
                 <Edit3 className="h-3.5 w-3.5" />
@@ -1372,7 +1372,7 @@ export function MonevPPGPage({
               <button
                 type="button"
                 onClick={handleSave}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0d559f]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f]"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Simpan Monev</span>
@@ -1383,7 +1383,7 @@ export function MonevPPGPage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#08a9c4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#08a9c4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
           >
             <Printer className="h-3.5 w-3.5" />
             <span>Cetak / PDF</span>
@@ -1396,7 +1396,7 @@ export function MonevPPGPage({
                 ? exportAnnualMonevExcel(activeAnnual)
                 : exportMonevExcel(activeTriwulan)
             }
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#198754] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#137a45] hover:bg-[#edf8f2]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#198754] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#137a45] transition-colors hover:bg-[#edf8f2]"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             <span>Ekspor Excel</span>
@@ -1405,22 +1405,22 @@ export function MonevPPGPage({
       </div>
 
       {savedToast && (
-        <div className="no-print flex items-center gap-2 rounded border border-[#b7e2cb] bg-[#e3f5eb] px-3.5 py-2.5 text-[12px] font-medium text-[#135c35]">
+        <div className="no-print flex items-center gap-2 rounded-xl border border-[#b7e2cb] bg-[#e3f5eb] px-4 py-3 text-[12.5px] font-medium text-[#135c35]">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{savedToast}</span>
         </div>
       )}
 
       {validationError && (
-        <div className="no-print rounded border border-[#f5c2c7] bg-[#fde8e8] px-3.5 py-2.5 text-[12px] font-medium text-[#b4232c]">
+        <div className="no-print rounded-xl border border-[#f5c2c7] bg-[#fde8e8] px-4 py-3 text-[12.5px] font-medium text-[#b4232c]">
           {validationError}
         </div>
       )}
 
       {/* VIEW 1: MATRIKS EVALUASI TAHUNAN PPG */}
       {activeTab === 'tahunan' && (
-        <div className="overflow-hidden rounded-[4px] border border-[#dce3eb] bg-white shadow-[0_2px_5px_rgba(38,56,75,0.04)]">
-          <div className="bg-[#1f4e78] px-3.5 py-2 text-[14px] font-bold uppercase tracking-wide text-white">
+        <div className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+          <div className="bg-gradient-to-r from-[#124273] to-[#1a5691] px-4 py-2.5 text-[14px] font-bold uppercase tracking-wide text-white">
             MATRIKS EVALUASI TAHUNAN PROGRAM PENGENDALIAN GRATIFIKASI
           </div>
 
@@ -1774,8 +1774,8 @@ export function MonevPPGPage({
       {/* VIEW 2: MATRIKS MONITORING TRIWULANAN (TW I-IV) */}
       {activeTab === 'triwulanan' && (
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-[4px] border border-[#dce3eb] bg-white shadow-[0_2px_5px_rgba(38,56,75,0.04)]">
-            <div className="bg-[#1f4e78] px-3.5 py-2 text-[14px] font-bold uppercase tracking-wide text-white">
+          <div className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+            <div className="bg-gradient-to-r from-[#124273] to-[#1a5691] px-4 py-2.5 text-[14px] font-bold uppercase tracking-wide text-white">
               MATRIKS MONITORING TRIWULANAN PROGRAM PENGENDALIAN GRATIFIKASI
             </div>
 
@@ -1992,25 +1992,25 @@ export function MonevPPGPage({
           </div>
 
           <div className="grid grid-cols-12 gap-4 max-lg:grid-cols-1">
-            <div className="col-span-8 max-lg:col-span-1 rounded-[7px] border border-[#dce3eb] bg-white p-4 shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-              <h3 className="m-0 mb-3 text-[14px] font-bold text-[#1d3554]">
+            <div className="col-span-8 max-lg:col-span-1 rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+              <h3 className="m-0 mb-3 text-[14.5px] font-bold text-[#0f294a]">
                 Ringkasan Progres Setiap Triwulan
               </h3>
               <div className="grid grid-cols-4 gap-3 max-md:grid-cols-2 max-sm:grid-cols-1">
                 {quarterStats.map((q) => (
                   <div
                     key={q.label}
-                    className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-3"
+                    className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-3.5"
                   >
-                    <div className="flex items-center justify-between border-b border-[#e9eef4] pb-1.5">
+                    <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-1.5">
                       <span className="text-[13px] font-bold text-[#1762b5]">
                         {q.label}
                       </span>
-                      <span className="font-mono-num text-[14px] font-bold text-[#1d3554]">
+                      <span className="font-mono-num text-[14px] font-bold text-[#0f294a]">
                         {q.pct}%
                       </span>
                     </div>
-                    <div className="mt-2 space-y-1 text-[11px]">
+                    <div className="mt-2 space-y-1 text-[11.5px]">
                       <div className="flex justify-between">
                         <span className="text-[#1d6434]">Selesai</span>
                         <b className="tabular-nums">{q.selesai}</b>
@@ -2027,7 +2027,7 @@ export function MonevPPGPage({
                         <span className="text-[#b4232c]">Terkendala</span>
                         <b className="tabular-nums">{q.terkendala}</b>
                       </div>
-                      <div className="flex justify-between border-t border-[#e9eef4] pt-1 text-[#64748b]">
+                      <div className="flex justify-between border-t border-[#e2e8f0] pt-1 text-[#64748b]">
                         <span>Tidak Dijadwalkan (—)</span>
                         <b className="tabular-nums">{q.tidakDijadwalkan}</b>
                       </div>
@@ -2037,11 +2037,11 @@ export function MonevPPGPage({
               </div>
             </div>
 
-            <div className="col-span-4 max-lg:col-span-1 rounded-[7px] border border-[#dce3eb] bg-white p-4 shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-              <h3 className="m-0 mb-2 text-[14px] font-bold text-[#1d3554]">
+            <div className="col-span-4 max-lg:col-span-1 rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+              <h3 className="m-0 mb-2 text-[14.5px] font-bold text-[#0f294a]">
                 Rekapitulasi Penyelesaian Kegiatan
               </h3>
-              <div className="mt-3 rounded-[6px] border border-[#c7ddf5] bg-[#f4f9ff] p-4 text-center">
+              <div className="mt-3 rounded-xl border border-[#c7ddf5] bg-[#f4f9ff] p-4 text-center">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-[#52647a]">
                   Persentase Penyelesaian ({year})
                 </div>

@@ -168,16 +168,14 @@ export default function App() {
     auditKinerja,
   ]);
 
-  const handleSaveAssessment = (record: RiskAssessmentRecord) => {
-    setAssessments((prev) => {
-      const existsIdx = prev.findIndex((a) => a.id === record.id);
-      if (existsIdx >= 0) {
-        const next = [...prev];
-        next[existsIdx] = record;
-        return next;
-      }
-      return [...prev, record];
-    });
+  const handleSaveSatkerAssessments = (
+    satkerUniqueId: string,
+    records: RiskAssessmentRecord[]
+  ) => {
+    setAssessments((prev) => [
+      ...prev.filter((a) => a.satkerUniqueId !== satkerUniqueId),
+      ...records,
+    ]);
   };
 
   const handleSaveMonev = (record: MonevSatkerRecord) => {
@@ -283,20 +281,22 @@ export default function App() {
 
       <main className="min-w-0 flex-1">
         {/* Topbar */}
-        <header className="flex min-h-[66px] flex-wrap items-center justify-between gap-3 border-b border-[#dce3eb] bg-white px-7 py-2 max-md:px-3.5">
-          <div className="text-[14px] text-[#6c7b8c]">
-            Wastitama / <b className="text-[#243247]">{meta.crumb}</b>
+        <header className="flex min-h-[68px] flex-wrap items-center justify-between gap-4 border-b border-[#dce5f0] bg-white px-7 py-2.5 max-md:px-4">
+          <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
+            <span>Wastitama</span>
+            <span aria-hidden="true" className="text-[#94a3b8]">/</span>
+            <b className="font-semibold text-[#0f294a]">{meta.crumb}</b>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3.5">
             {/* Hak Akses Switcher */}
-            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#52647a]">
-              Peran / Akses:
+            <label className="flex items-center gap-2 text-[12px] font-semibold text-[#475569]">
+              <span>Peran:</span>
               <select
                 value={userRole}
                 onChange={(e) => handleRoleChange(e.target.value as UserRole)}
                 aria-label="Pilih peran akses pengguna"
-                className="rounded border border-[#cfd9e4] bg-[#f8fafc] px-2.5 py-1 text-[12px] font-semibold text-[#243247]"
+                className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
               >
                 <option value="Evaluator (UPG Tingkat 2)">
                   Evaluator (UPG Tingkat 2)
@@ -309,8 +309,8 @@ export default function App() {
             </label>
 
             {userRole === 'Evaluatan (satker)' && (
-              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#52647a]">
-                Satker Login:
+              <label className="flex items-center gap-2 text-[12px] font-semibold text-[#475569]">
+                <span>Satker:</span>
                 <select
                   value={activeSatkerId}
                   onChange={(e) => {
@@ -318,7 +318,7 @@ export default function App() {
                     setRiskEditTarget(null);
                   }}
                   aria-label="Pilih akun satker aktif"
-                  className="max-w-[230px] rounded border border-[#cfd9e4] bg-[#f8fafc] px-2.5 py-1 text-[12px] font-semibold text-[#243247]"
+                  className="max-w-[230px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
                 >
                   {MASTER_SATKER_LIST.map((sat) => (
                     <option key={sat.uniqueId} value={sat.uniqueId}>
@@ -329,15 +329,15 @@ export default function App() {
               </label>
             )}
 
-            <div className="flex items-center gap-2.5 font-bold">
-              <div className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#e7f0fc] text-[14px] font-bold text-[#1762b5]">
+            <div className="flex items-center gap-2.5 border-l border-[#e2e8f0] pl-3.5 max-sm:border-l-0 max-sm:pl-0">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f1fc] text-[13px] font-extrabold text-[#1762b5] ring-1 ring-[#cfe0f5]">
                 {roleBadgeInitial}
               </div>
               <div className="leading-tight">
-                <div className="text-[13px] font-bold text-[#243247]">
+                <div className="text-[13px] font-bold text-[#0f294a]">
                   {userRole}
                 </div>
-                <span className="block text-[11px] font-normal text-[#718096]">
+                <span className="block text-[11.5px] font-medium text-[#64748b]">
                   {roleSubtitle}
                 </span>
               </div>
@@ -346,24 +346,24 @@ export default function App() {
         </header>
 
         {/* Content */}
-        <div className="mx-auto max-w-[1600px] px-7 py-[25px] max-md:p-[15px]">
+        <div className="mx-auto max-w-[1600px] px-7 py-6 max-md:p-4">
           {/* Pagehead Banner untuk Modul PPG */}
           {isPpgPage &&
             !(
               effectivePage === 'ppg-monev' &&
               userRole === 'Evaluator (UPG Tingkat 2)'
             ) && (
-              <div className="no-print mb-5 flex items-center justify-between gap-2.5 rounded-[2px] bg-[#07579f] px-[18px] py-[15px] text-white shadow-[0_7px_16px_rgba(27,53,85,0.11)] max-md:flex-col max-md:items-start">
+              <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#0c4a8c] via-[#1257a4] to-[#1762b5] px-5 py-4 text-white shadow-[0_6px_18px_rgba(12,74,140,0.16)]">
                 <div>
-                  <h1 className="m-0 text-[20px] font-semibold leading-snug text-white">
+                  <h1 className="m-0 text-[20px] font-bold tracking-tight leading-snug text-white">
                     {meta.title}
                   </h1>
-                  <span className="text-[12px] text-[#dcecff]">
+                  <span className="mt-0.5 block text-[12.5px] text-[#dcecff]">
                     {meta.subtitle}
                   </span>
                 </div>
 
-                <span className="rounded bg-[#edf2f7] px-[7px] py-1 text-[10px] font-semibold text-[#52647a] whitespace-nowrap">
+                <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
                   TAHUN PELAKSANAAN {year}
                 </span>
               </div>
@@ -395,7 +395,7 @@ export default function App() {
               riskMatrix={riskMatrix}
               initialSatkerUniqueId={riskEditTarget?.satkerUniqueId}
               initialRiskCode={riskEditTarget?.riskCode}
-              onSaveAssessment={handleSaveAssessment}
+              onSaveSatkerAssessments={handleSaveSatkerAssessments}
               onSaveRiskMatrix={setRiskMatrix}
               onNavigateDashboard={() => handleNavigate('ppg-dashboard')}
             />

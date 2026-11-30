@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Edit3,
   ExternalLink,
-  Lock,
   Plus,
   Settings2,
   ShieldAlert,
@@ -19,6 +18,7 @@ import {
   isRiskAssessmentComplete,
   isValidHttpsUrl,
   MASTER_SATKER_LIST,
+  MIN_REQUIRED_RISKS,
   MONEV_ACTIVITIES,
   PROBABILITY_OPTIONS,
   RISK_CONTROL_LIBRARY,
@@ -48,7 +48,10 @@ interface PenilaianRisikoPageProps {
   riskMatrix: RiskMatrixConfig;
   initialSatkerUniqueId?: string | null;
   initialRiskCode?: string | null;
-  onSaveAssessment: (record: RiskAssessmentRecord) => void;
+  onSaveSatkerAssessments: (
+    satkerUniqueId: string,
+    records: RiskAssessmentRecord[]
+  ) => void;
   onSaveRiskMatrix: (config: RiskMatrixConfig) => void;
   onNavigateDashboard: () => void;
 }
@@ -77,7 +80,11 @@ const AVAILABLE_CONTROL_OPTIONS: string[] = Array.from(
 );
 
 const CUSTOM_CONTROL_VALUE = '__CUSTOM__';
-const MIN_SELECTED_RISKS = 10;
+const MIN_SELECTED_RISKS = MIN_REQUIRED_RISKS;
+
+function normalizeControlName(name: string): string {
+  return name.replace(/\s+/g, ' ').trim().toLowerCase();
+}
 
 interface RiskDraft {
   controls: ControlAssessmentEntry[];
@@ -119,7 +126,7 @@ export function PenilaianRisikoPage({
   riskMatrix,
   initialSatkerUniqueId,
   initialRiskCode,
-  onSaveAssessment,
+  onSaveSatkerAssessments,
   onSaveRiskMatrix,
   onNavigateDashboard,
 }: PenilaianRisikoPageProps) {
@@ -194,6 +201,8 @@ export function PenilaianRisikoPage({
   });
 
   const [riskPickerValue, setRiskPickerValue] = useState<string>('');
+  const [nextRiskPickerValue, setNextRiskPickerValue] = useState<string>('');
+  const activeRiskBannerRef = useRef<HTMLDivElement | null>(null);
   const [riskDrafts, setRiskDrafts] = useState<Record<string, RiskDraft>>(
     () => {
       const initCodes = initialRiskCode
@@ -266,6 +275,7 @@ export function PenilaianRisikoPage({
     setActiveRiskCode(nextActive);
     setRiskDrafts(nextDrafts);
     setRiskPickerValue('');
+    setNextRiskPickerValue('');
     setSelectedControlOption('');
     setCustomControlName('');
     setControlPickerError(null);
@@ -307,7 +317,7 @@ export function PenilaianRisikoPage({
     updateActiveDraft((d) => ({ ...d, residualImpact: val }));
   };
 
-  const handleAddOrFocusRisk = (riskCode: string) => {
+  const handleAddOrFocusRisk = (riskCode: string, scrollToActive = false) => {
     if (!riskCode) return;
     if (!selectedRiskCodes.includes(riskCode)) {
       setSelectedRiskCodes((prev) => [...prev, riskCode]);
@@ -319,11 +329,20 @@ export function PenilaianRisikoPage({
     }
     setActiveRiskCode(riskCode);
     setRiskPickerValue('');
+    setNextRiskPickerValue('');
     setSelectedControlOption('');
     setCustomControlName('');
     setControlPickerError(null);
     setSaveBanner(null);
     setErrors([]);
+    if (scrollToActive) {
+      requestAnimationFrame(() => {
+        activeRiskBannerRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    }
   };
 
   const handleRemoveRisk = (riskCode: string) => {
@@ -338,12 +357,37 @@ export function PenilaianRisikoPage({
     setSaveBanner(null);
   };
 
+  const controlOwnerRiskMap = new Map<string, string>();
+  selectedRiskCodes.forEach((code) => {
+    const draft = riskDrafts[code];
+    if (!draft) return;
+    draft.controls.forEach((c) => {
+      const normalized = normalizeControlName(c.controlName);
+      if (normalized && !controlOwnerRiskMap.has(normalized)) {
+        controlOwnerRiskMap.set(normalized, code);
+      }
+    });
+  });
+
+  const findControlOwnerRisk = (name: string): string | null => {
+    const normalized = normalizeControlName(name);
+    if (!normalized) return null;
+    return controlOwnerRiskMap.get(normalized) ?? null;
+  };
+
+  const remainingControlOptions = AVAILABLE_CONTROL_OPTIONS.filter(
+    (ctrlName) => findControlOwnerRisk(ctrlName) === null
+  );
+
   const handleAddControl = () => {
     if (!activeRiskCode) return;
-    const rawName =
+    const rawName = (
       selectedControlOption === CUSTOM_CONTROL_VALUE
-        ? customControlName.trim()
-        : selectedControlOption.trim();
+        ? customControlName
+        : selectedControlOption
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
 
     if (!rawName) {
       setControlPickerError(
@@ -354,11 +398,13 @@ export function PenilaianRisikoPage({
       return;
     }
 
-    const duplicate = controls.some(
-      (c) => c.controlName.toLowerCase() === rawName.toLowerCase()
-    );
-    if (duplicate) {
-      setControlPickerError(`Kontrol "${rawName}" sudah ada dalam daftar.`);
+    const ownerRisk = findControlOwnerRisk(rawName);
+    if (ownerRisk) {
+      setControlPickerError(
+        ownerRisk === activeRiskCode
+          ? `Kontrol "${rawName}" sudah dipilih pada risiko ini dan tidak dapat ditambahkan dua kali.`
+          : `Kontrol "${rawName}" sudah dipilih pada risiko ${ownerRisk} dan tidak dapat dipilih lagi.`
+      );
       return;
     }
 
@@ -395,15 +441,13 @@ export function PenilaianRisikoPage({
   const validateAndBuildRecords = (): RiskAssessmentRecord[] | null => {
     const validationErrors: string[] = [];
 
-    if (selectedRiskCodes.length < MIN_SELECTED_RISKS) {
-      validationErrors.push(
-        `Bagian A: Minimal ${MIN_SELECTED_RISKS} Risiko Gratifikasi wajib dipilih (saat ini baru dipilih ${selectedRiskCodes.length} risiko).`
-      );
-    }
-
     if (selectedRiskCodes.length === 0) {
+      validationErrors.push(
+        `Bagian A: Pilih minimal 1 Risiko Gratifikasi terlebih dahulu sebelum menyimpan.`
+      );
       setErrors(validationErrors);
       setSaveBanner(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return null;
     }
 
@@ -478,32 +522,34 @@ export function PenilaianRisikoPage({
     if (validationErrors.length > 0) {
       setErrors(validationErrors);
       setSaveBanner(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return null;
     }
 
     return builtRecords;
   };
 
-  const handleSave = (returnToDashboard: boolean) => {
+  const handleSave = () => {
     if (!canEdit) return;
     const records = validateAndBuildRecords();
     if (!records || records.length === 0) return;
 
-    records.forEach((rec) => onSaveAssessment(rec));
+    onSaveSatkerAssessments(activeSatker.uniqueId, records);
     setErrors([]);
 
-    const allComplete = records.every(isRiskAssessmentComplete);
-    if (returnToDashboard && canReturnToDashboard) {
-      onNavigateDashboard();
-      return;
-    }
-
+    const allControlsEvaluated = records.every(isRiskAssessmentComplete);
+    const hasMinRisks = records.length >= MIN_SELECTED_RISKS;
+    const allComplete = hasMinRisks && allControlsEvaluated;
     const codeList = records.map((r) => r.kodeRisiko).join(', ');
+    const remainingNeeded = Math.max(0, MIN_SELECTED_RISKS - records.length);
+
     setSaveBanner({
       type: allComplete ? 'success' : 'warning',
       text: allComplete
-        ? `${records.length} penilaian risiko (${codeList}) untuk [${activeSatker.upgLevel}] ${activeSatker.namaSatker} berhasil disimpan. Status satker tercatat: SELESAI.`
-        : `${records.length} penilaian risiko (${codeList}) tersimpan, namun masih ada klaim kontrol berstatus "Belum Dinilai". Lengkapi seluruh klaim efektivitas agar status menjadi SELESAI.`,
+        ? `${records.length} penilaian risiko (${codeList}) untuk [${activeSatker.upgLevel}] ${activeSatker.namaSatker} berhasil disimpan. Status satker tercatat: SELESAI. Data tetap dapat diedit dan disimpan ulang kapan saja.`
+        : !hasMinRisks
+          ? `${records.length} penilaian risiko (${codeList}) berhasil disimpan sementara. Tambahkan dan isi ${remainingNeeded} risiko lagi (hingga minimal ${MIN_SELECTED_RISKS} risiko) agar status satker menjadi SELESAI.`
+          : `${records.length} penilaian risiko (${codeList}) tersimpan, namun masih ada klaim kontrol berstatus "Belum Dinilai". Lengkapi seluruh klaim efektivitas agar status menjadi SELESAI. Anda tetap dapat mengedit dan menyimpan ulang kapan saja.`,
     });
   };
 
@@ -533,12 +579,28 @@ export function PenilaianRisikoPage({
     (a) => a.satkerUniqueId === activeSatker.uniqueId
   );
 
+  const unselectedRisks = RISK_CONTROL_LIBRARY.filter(
+    (r) => !selectedRiskCodes.includes(r.kodeRisiko)
+  );
+
+  const isActivePartBFilled = inherentProb !== '' && inherentImpact !== '';
+  const isActivePartCFilled =
+    controls.length > 0 &&
+    controls.every(
+      (c) =>
+        isValidHttpsUrl(c.buktiKlaim) &&
+        c.catatanKlaim.trim().length > 0 &&
+        c.tahun.trim().length > 0 &&
+        c.periode.trim().length > 0
+    );
+  const isActivePartDFilled = residualProb !== '' && residualImpact !== '';
+
   return (
     <div className="space-y-4">
 
       {saveBanner && (
         <div
-          className={`flex items-start gap-2.5 rounded-[6px] border px-4 py-3 text-[13px] ${
+          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] ${
             saveBanner.type === 'success'
               ? 'border-[#b7e2cb] bg-[#e3f5eb] text-[#135c35]'
               : 'border-[#f0d79d] bg-[#fff8e8] text-[#785716]'
@@ -550,7 +612,7 @@ export function PenilaianRisikoPage({
       )}
 
       {errors.length > 0 && (
-        <div className="rounded-[6px] border border-[#f5c2c7] bg-[#fde8e8] px-4 py-3 text-[12px] text-[#9b1c24]">
+        <div className="rounded-xl border border-[#f5c2c7] bg-[#fde8e8] px-4 py-3 text-[12.5px] text-[#9b1c24]">
           <div className="mb-1 flex items-center gap-1.5 font-bold">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>Mohon perbaiki isian berikut sebelum menyimpan:</span>
@@ -564,23 +626,28 @@ export function PenilaianRisikoPage({
       )}
 
       {/* BAGIAN A: PEMILIHAN RISIKO GRATIFIKASI */}
-      <section className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e9eef4] pb-2.5">
-          <div>
-            <h2 className="m-0 text-[15px] font-bold text-[#1d3554]">
-              A. Pemilihan Risiko Gratifikasi
-            </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
-              Pilih minimal <b>{MIN_SELECTED_RISKS} risiko gratifikasi</b> yang
-              relevan pada satuan kerja. Pilih risiko dari daftar lalu klik{' '}
-              <b>Tambah Risiko</b>, kemudian klik <b>Isi / Edit</b> pada tabel
-              di bawah untuk mengisi kontrol dan penilaian tiap risiko secara
-              terpisah.
-            </p>
+      <section className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e8eef5] pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+              A
+            </span>
+            <div>
+              <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                Pemilihan Risiko Gratifikasi
+              </h2>
+              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
+                Pilih dan isi risiko satu per satu hingga minimal{' '}
+                <b>{MIN_SELECTED_RISKS} risiko gratifikasi</b>. Pilih 1 risiko
+                di bawah ini lalu klik <b>Tambah Risiko</b> untuk langsung
+                mengisi Bagian B, C, dan D, kemudian lanjutkan ke risiko
+                berikutnya.
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded px-2.5 py-1 text-[11px] font-bold ${
+              className={`rounded-lg px-2.5 py-1 text-[11.5px] font-bold ${
                 selectedRiskCodes.length >= MIN_SELECTED_RISKS
                   ? 'bg-[#e3f5eb] text-[#137a45]'
                   : 'bg-[#fff2d8] text-[#9a6500]'
@@ -589,17 +656,17 @@ export function PenilaianRisikoPage({
               Dipilih: {selectedRiskCodes.length} / min. {MIN_SELECTED_RISKS}{' '}
               risiko
             </span>
-            <span className="rounded bg-[#e7f0fc] px-2.5 py-1 text-[11px] font-bold text-[#1762b5]">
+            <span className="rounded-lg bg-[#e7f0fc] px-2.5 py-1 text-[11.5px] font-bold text-[#1762b5]">
               {activeSatker.upgLevel} · {activeSatker.namaSatker}
             </span>
           </div>
         </div>
 
         {/* Bar Progres Syarat Minimal 10 Risiko */}
-        <div className="mb-3.5 rounded-[6px] border border-[#e3e8ee] bg-[#f8fafc] px-3.5 py-2.5">
+        <div className="mb-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <span className="font-semibold text-[#45566c]">
-              Progres Pemilihan Risiko Gratifikasi
+              Progres Pengisian Risiko (Minimal {MIN_SELECTED_RISKS} Risiko)
             </span>
             <div className="flex items-center gap-1.5">
               <span
@@ -649,40 +716,40 @@ export function PenilaianRisikoPage({
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[280px] flex-1 flex flex-col gap-1">
-            <label className="text-[12px] font-bold text-[#536477]">
-              Tambah Risiko Gratifikasi <span className="text-[#dc3545]">*</span>
+          <div className="min-w-[280px] flex-1 flex flex-col gap-1.5">
+            <label className="text-[12px] font-bold text-[#475569]">
+              Pilih Risiko Gratifikasi (Risiko ke-
+              {selectedRiskCodes.length + 1}){' '}
+              <span className="text-[#dc3545]">*</span>
             </label>
             <select
               disabled={!canEdit}
-              value={riskPickerValue}
+              value={
+                unselectedRisks.some((r) => r.kodeRisiko === riskPickerValue)
+                  ? riskPickerValue
+                  : ''
+              }
               onChange={(e) => setRiskPickerValue(e.target.value)}
-              className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+              className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
             >
-              <option value="">-- Pilih Risiko Gratifikasi --</option>
-              {RISK_CONTROL_LIBRARY.map((risk) => {
-                const alreadySelected = selectedRiskCodes.includes(
-                  risk.kodeRisiko
-                );
-                return (
-                  <option
-                    key={risk.kodeRisiko}
-                    value={risk.kodeRisiko}
-                    disabled={alreadySelected}
-                  >
-                    {risk.kodeRisiko} — {risk.pernyataanRisiko}
-                    {alreadySelected ? ' (Sudah dipilih)' : ''}
-                  </option>
-                );
-              })}
+              <option value="">
+                {unselectedRisks.length === 0
+                  ? '-- Semua risiko pustaka sudah dipilih --'
+                  : '-- Pilih Risiko Gratifikasi --'}
+              </option>
+              {unselectedRisks.map((risk) => (
+                <option key={risk.kodeRisiko} value={risk.kodeRisiko}>
+                  {risk.kodeRisiko} — {risk.pernyataanRisiko}
+                </option>
+              ))}
             </select>
           </div>
 
           <button
             type="button"
             disabled={!riskPickerValue}
-            onClick={() => handleAddOrFocusRisk(riskPickerValue)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-[#1762b5] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+            onClick={() => handleAddOrFocusRisk(riskPickerValue, true)}
+            className="inline-flex h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>Tambah Risiko</span>
@@ -691,7 +758,7 @@ export function PenilaianRisikoPage({
           <button
             type="button"
             onClick={() => setLibraryOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded border border-[#08a9c4] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd] transition-colors whitespace-nowrap"
+            className="inline-flex h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#08a9c4] bg-white px-4 text-[13px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd] whitespace-nowrap"
           >
             <BookOpen className="h-4 w-4" />
             <span>Risk and Control Library</span>
@@ -701,42 +768,42 @@ export function PenilaianRisikoPage({
         {/* Tabel Daftar Risiko yang Dipilih (Rapi & Anti Salah Pilih) */}
         <div className="mt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12.5px] font-bold text-[#1d3554]">
+            <span className="text-[13px] font-bold text-[#0f294a]">
               Daftar Risiko yang Dipilih ({selectedRiskCodes.length})
             </span>
-            <span className="text-[11.5px] text-[#718096]">
-              Klik <b>Isi / Edit</b> pada baris risiko untuk mengisi Bagian B,
-              C, dan D
+            <span className="text-[12px] text-[#64748b]">
+              Klik <b>Isi / Edit</b> pada baris risiko untuk berpindah mengisi
+              Bagian B, C, dan D
             </span>
           </div>
 
           {selectedRiskCodes.length === 0 ? (
-            <div className="rounded border border-dashed border-[#cfd9e4] bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#718096]">
-              Belum ada risiko yang dipilih. Silakan pilih minimal{' '}
-              <b>{MIN_SELECTED_RISKS} risiko</b> melalui menu di atas lalu klik{' '}
-              <b>Tambah Risiko</b>.
+            <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#64748b]">
+              Belum ada risiko yang dipilih. Pilih <b>1 risiko pertama</b>{' '}
+              melalui menu di atas lalu klik <b>Tambah Risiko</b> untuk mulai
+              mengisi Bagian B, C, dan D.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-[6px] border border-[#dce3eb]">
+            <div className="overflow-x-auto rounded-xl border border-[#dce5f0]">
               <table className="w-full min-w-[780px] border-collapse">
                 <thead>
-                  <tr className="bg-[#f4f7fa]">
-                    <th className="w-[46px] border-b border-[#e3e8ee] px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                  <tr className="bg-[#f1f5f9]">
+                    <th className="w-[46px] border-b border-[#e2e8f0] px-3.5 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       No.
                     </th>
-                    <th className="w-[108px] border-b border-[#e3e8ee] px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                    <th className="w-[108px] border-b border-[#e2e8f0] px-3.5 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       Kode
                     </th>
-                    <th className="border-b border-[#e3e8ee] px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                    <th className="border-b border-[#e2e8f0] px-3.5 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       Pernyataan Risiko
                     </th>
-                    <th className="w-[95px] border-b border-[#e3e8ee] px-3 py-2 text-center text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                    <th className="w-[95px] border-b border-[#e2e8f0] px-3.5 py-2.5 text-center text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       Kontrol
                     </th>
-                    <th className="w-[115px] border-b border-[#e3e8ee] px-3 py-2 text-center text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                    <th className="w-[125px] border-b border-[#e2e8f0] px-3.5 py-2.5 text-center text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       Status Isian
                     </th>
-                    <th className="w-[170px] border-b border-[#e3e8ee] px-3 py-2 text-right text-[11px] font-bold uppercase tracking-[0.3px] text-[#45566c]">
+                    <th className="w-[175px] border-b border-[#e2e8f0] px-3.5 py-2.5 text-right text-[11.5px] font-bold uppercase tracking-wide text-[#475569]">
                       Aksi
                     </th>
                   </tr>
@@ -818,24 +885,17 @@ export function PenilaianRisikoPage({
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              disabled={!hasMetMinRisks}
-                              onClick={() => handleAddOrFocusRisk(code)}
-                              title={
-                                hasMetMinRisks
-                                  ? `Isi / Edit ${code}`
-                                  : `Pilih minimal ${MIN_SELECTED_RISKS} risiko terlebih dahulu`
-                              }
-                              className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1 text-[11.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                                isActive && hasMetMinRisks
+                              onClick={() => handleAddOrFocusRisk(code, true)}
+                              title={`Isi / Edit ${code}`}
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+                                isActive
                                   ? 'border-[#1762b5] bg-[#1762b5] text-white'
                                   : 'border-[#1762b5] bg-white text-[#1762b5] hover:bg-[#eef5fc]'
                               }`}
                             >
                               <Edit3 className="h-3 w-3" />
                               <span>
-                                {isActive && hasMetMinRisks
-                                  ? 'Sedang Diisi'
-                                  : 'Isi / Edit'}
+                                {isActive ? 'Sedang Diisi' : 'Isi / Edit'}
                               </span>
                             </button>
                             <button
@@ -858,11 +918,16 @@ export function PenilaianRisikoPage({
         </div>
 
         {/* Banner Risiko yang Sedang Aktif Diisi + Navigasi Sebelumnya/Berikutnya */}
-        {hasMetMinRisks && activeRiskLib && (
-          <div className="mt-4 rounded-[6px] border border-[#9dc2ec] bg-[#f4f9ff] p-3.5">
+        {activeRiskLib && (
+          <div
+            ref={activeRiskBannerRef}
+            className="mt-4 rounded-xl border border-[#bfd8f5] bg-[#f4f9ff] p-4"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0 flex-1">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#1762b5]" />
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#e2effd] text-[#1762b5]">
+                  <ShieldAlert className="h-5 w-5" />
+                </div>
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wide text-[#52647a]">
@@ -870,11 +935,11 @@ export function PenilaianRisikoPage({
                       {selectedRiskCodes.indexOf(activeRiskLib.kodeRisiko) + 1}{' '}
                       dari {selectedRiskCodes.length}):
                     </span>
-                    <span className="font-mono-num rounded bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
+                    <span className="font-mono-num rounded-md bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
                       {activeRiskLib.kodeRisiko}
                     </span>
                   </div>
-                  <div className="text-[13.5px] font-semibold text-[#1d3554]">
+                  <div className="text-[13.5px] font-semibold text-[#0f294a]">
                     {activeRiskLib.pernyataanRisiko}
                   </div>
                 </div>
@@ -893,7 +958,7 @@ export function PenilaianRisikoPage({
                       );
                       if (idx > 0) handleAddOrFocusRisk(selectedRiskCodes[idx - 1]);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#243247] hover:bg-[#edf2f7] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1e293b] transition-colors hover:bg-[#edf2f7] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     <span>Sebelumnya</span>
@@ -912,7 +977,7 @@ export function PenilaianRisikoPage({
                         handleAddOrFocusRisk(selectedRiskCodes[idx + 1]);
                       }
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#243247] hover:bg-[#edf2f7] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1e293b] transition-colors hover:bg-[#edf2f7] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span>Berikutnya</span>
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -924,27 +989,27 @@ export function PenilaianRisikoPage({
         )}
       </section>
 
-      {!hasMetMinRisks ? (
-        <section className="rounded-[7px] border border-[#f0d79d] bg-[#fffcf2] p-6 text-center shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-          <div className="mx-auto mb-2.5 grid h-11 w-11 place-items-center rounded-full bg-[#fff2d8] text-[#9a6500]">
-            <Lock className="h-5 w-5" />
+      {!activeRiskLib ? (
+        <section className="rounded-xl border border-[#cfe0f5] bg-[#f7faff] p-7 text-center shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#e7f0fc] text-[#1762b5]">
+            <ShieldAlert className="h-6 w-6" />
           </div>
-          <h3 className="m-0 text-[15px] font-bold text-[#785716]">
-            Tahap Selanjutnya Belum Dapat Dibuka
+          <h3 className="m-0 text-[15.5px] font-bold text-[#0f294a]">
+            Pilih 1 Risiko untuk Mulai Mengisi
           </h3>
-          <p className="mx-auto mt-1.5 mb-0 max-w-[560px] text-[13px] text-[#785716]/90">
-            Pilih minimal <b>{MIN_SELECTED_RISKS} risiko gratifikasi</b> pada{' '}
-            <b>Bagian A</b> (kurang{' '}
-            <b>{MIN_SELECTED_RISKS - selectedRiskCodes.length} risiko lagi</b>)
-            untuk melanjutkan ke <b>Bagian B (Penilaian Risiko Inherent)</b>,{' '}
-            <b>Bagian C (Kontrol Berjalan)</b>, dan{' '}
-            <b>Bagian D (Penilaian Risiko Residual)</b>.
+          <p className="mx-auto mt-1.5 mb-0 max-w-[560px] text-[13px] text-[#52647a]">
+            Pilih salah satu risiko pada <b>Bagian A</b> lalu klik{' '}
+            <b>Tambah Risiko</b>. Setelah dipilih, <b>Bagian B (Inherent)</b>,{' '}
+            <b>Bagian C (Kontrol Berjalan)</b>, dan <b>Bagian D (Residual)</b>{' '}
+            akan langsung terbuka untuk Anda isi hingga selesai sebelum
+            melanjutkan ke risiko berikutnya (minimal {MIN_SELECTED_RISKS}{' '}
+            risiko).
           </p>
         </section>
       ) : (
         <>
       {/* BAR MATRIKS ANALISIS RISIKO 5X5 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#dce3eb] bg-[#f8fafc] px-4 py-2.5 text-[12px] text-[#52647a]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-3 text-[12.5px] text-[#475569]">
         <span>
           Kategori tingkat risiko menggunakan <b>Matriks Analisis Risiko 5×5</b>{' '}
           (5 Kemungkinan × 5 Dampak).
@@ -952,7 +1017,7 @@ export function PenilaianRisikoPage({
         <button
           type="button"
           onClick={() => setMatrixModalOpen(true)}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1762b5] hover:bg-[#eef5fc]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#9ec2eb] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#eef5fc]"
         >
           <Settings2 className="h-3.5 w-3.5" />
           <span>
@@ -964,19 +1029,24 @@ export function PenilaianRisikoPage({
       </div>
 
       {/* BAGIAN B: PENILAIAN RISIKO INHERENT */}
-      <section className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e9eef4] pb-2.5">
-          <div>
-            <h2 className="m-0 text-[15px] font-bold text-[#1d3554]">
-              B. Penilaian Risiko Inherent
-            </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
-              Penilaian risiko <b>sebelum</b> memperhitungkan pengendalian yang
-              berjalan.
-            </p>
+      <section className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+              B
+            </span>
+            <div>
+              <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                Penilaian Risiko Inherent
+              </h2>
+              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
+                Penilaian risiko <b>sebelum</b> memperhitungkan pengendalian yang
+                berjalan.
+              </p>
+            </div>
           </div>
           {activeRiskLib && (
-            <span className="font-mono-num rounded bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
+            <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
               {activeRiskLib.kodeRisiko}
             </span>
           )}
@@ -984,8 +1054,8 @@ export function PenilaianRisikoPage({
 
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
-            <div className="flex flex-col gap-1">
-              <label className="text-[12px] font-bold text-[#536477]">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-bold text-[#475569]">
                 1. Probabilitas Inherent{' '}
                 <span className="text-[#dc3545]">*</span>
               </label>
@@ -995,7 +1065,7 @@ export function PenilaianRisikoPage({
                 onChange={(e) =>
                   setInherentProb(e.target.value ? Number(e.target.value) : '')
                 }
-                className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+                className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
               >
                 <option value="">-- Pilih Level Probabilitas Inherent --</option>
                 {PROBABILITY_OPTIONS.map((opt) => (
@@ -1006,8 +1076,8 @@ export function PenilaianRisikoPage({
               </select>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-[12px] font-bold text-[#536477]">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-bold text-[#475569]">
                 2. Dampak Inherent <span className="text-[#dc3545]">*</span>
               </label>
               <select
@@ -1018,7 +1088,7 @@ export function PenilaianRisikoPage({
                     e.target.value ? Number(e.target.value) : ''
                   )
                 }
-                className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+                className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
               >
                 <option value="">-- Pilih Level Dampak Inherent --</option>
                 {IMPACT_OPTIONS.map((opt) => (
@@ -1031,13 +1101,13 @@ export function PenilaianRisikoPage({
           </div>
 
           {/* Hasil Penilaian Inherent Terpisah */}
-          <div className="mt-2 rounded-[6px] border border-[#dce3eb] bg-[#f7faff] p-3.5">
+          <div className="mt-2 rounded-xl border border-[#dce5f0] bg-[#f7faff] p-3.5">
             <div className="text-[11px] font-bold uppercase tracking-wide text-[#52647a]">
               Hasil Penilaian Inherent
             </div>
             {inherentProb !== '' && inherentImpact !== '' ? (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[12px] text-[#243247]">
+                <div className="text-[12.5px] text-[#1e293b]">
                   Probabilitas: <b>Level {inherentProb}</b> · Dampak:{' '}
                   <b>Level {inherentImpact}</b> · Skor:{' '}
                   <b className="font-mono-num">
@@ -1053,7 +1123,7 @@ export function PenilaianRisikoPage({
                 </span>
               </div>
             ) : (
-              <div className="mt-1 text-[12px] text-[#8492a3]">
+              <div className="mt-1 text-[12px] text-[#64748b]">
                 Lengkapi Probabilitas dan Dampak Inherent untuk melihat hasil.
               </div>
             )}
@@ -1062,66 +1132,69 @@ export function PenilaianRisikoPage({
       </section>
 
       {/* BAGIAN C: KONTROL BERJALAN (PILIH MANUAL) */}
-      <section className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e9eef4] pb-2.5">
-          <div>
-            <h2 className="m-0 text-[15px] font-bold text-[#1d3554]">
-              C. Kontrol Berjalan
-            </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
-              Pilih dan tambahkan kontrol berjalan secara manual sesuai
-              pengendalian yang diterapkan pada satuan kerja, lalu lengkapi
-              klaim efektivitasnya.
-            </p>
+      <section className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+              C
+            </span>
+            <div>
+              <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                Kontrol Berjalan
+              </h2>
+              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
+                Pilih dan tambahkan kontrol berjalan secara manual sesuai
+                pengendalian yang diterapkan pada satuan kerja, lalu lengkapi
+                klaim efektivitasnya.
+              </p>
+            </div>
           </div>
           {activeRiskLib && (
-            <span className="font-mono-num rounded bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
+            <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
               {activeRiskLib.kodeRisiko}
             </span>
           )}
         </div>
 
         {!activeRiskLib ? (
-          <div className="rounded border border-dashed border-[#cfd9e4] bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#718096]">
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#64748b]">
             Pilih risiko pada <b>Bagian A</b> terlebih dahulu untuk memilih dan
             menambahkan Kontrol Berjalan.
           </div>
         ) : (
           <div className="space-y-4">
             {/* Picker Kontrol Manual */}
-            <div className="rounded-[6px] border border-[#dce3eb] bg-[#f8fafc] p-3.5">
-              <div className="flex flex-wrap items-end gap-2.5">
-                <div className="min-w-[240px] flex-1 flex flex-col gap-1">
-                  <label className="text-[12px] font-bold text-[#536477]">
+            <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] p-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[240px] flex-1 flex flex-col gap-1.5">
+                  <label className="text-[12px] font-bold text-[#475569]">
                     Pilih Kontrol yang Diterapkan{' '}
                     <span className="text-[#dc3545]">*</span>
                   </label>
                   <select
                     disabled={!canEdit}
-                    value={selectedControlOption}
+                    value={
+                      selectedControlOption === CUSTOM_CONTROL_VALUE ||
+                      remainingControlOptions.includes(selectedControlOption)
+                        ? selectedControlOption
+                        : ''
+                    }
                     onChange={(e) => {
                       setSelectedControlOption(e.target.value);
                       setControlPickerError(null);
                     }}
-                    className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247]"
+                    className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
                   >
-                    <option value="">-- Pilih Kontrol --</option>
-                    {AVAILABLE_CONTROL_OPTIONS.map((ctrlName) => {
-                      const alreadyAdded = controls.some(
-                        (c) =>
-                          c.controlName.toLowerCase() === ctrlName.toLowerCase()
-                      );
-                      return (
-                        <option
-                          key={ctrlName}
-                          value={ctrlName}
-                          disabled={alreadyAdded}
-                        >
-                          {ctrlName}
-                          {alreadyAdded ? ' (Sudah ditambahkan)' : ''}
-                        </option>
-                      );
-                    })}
+                    <option value="">
+                      {remainingControlOptions.length === 0
+                        ? '-- Semua kontrol standar sudah dipilih --'
+                        : '-- Pilih Kontrol --'}
+                    </option>
+                    {remainingControlOptions.map((ctrlName) => (
+                      <option key={ctrlName} value={ctrlName}>
+                        {ctrlName}
+                      </option>
+                    ))}
                     <option value={CUSTOM_CONTROL_VALUE}>
                       + Lainnya (Input Manual)...
                     </option>
@@ -1129,8 +1202,8 @@ export function PenilaianRisikoPage({
                 </div>
 
                 {selectedControlOption === CUSTOM_CONTROL_VALUE && (
-                  <div className="min-w-[240px] flex-1 flex flex-col gap-1">
-                    <label className="text-[12px] font-bold text-[#536477]">
+                  <div className="min-w-[240px] flex-1 flex flex-col gap-1.5">
+                    <label className="text-[12px] font-bold text-[#475569]">
                       Nama Kontrol Manual{' '}
                       <span className="text-[#dc3545]">*</span>
                     </label>
@@ -1142,20 +1215,40 @@ export function PenilaianRisikoPage({
                         setControlPickerError(null);
                       }}
                       placeholder="Ketik nama kontrol berjalan..."
-                      className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247]"
+                      className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
                     />
                   </div>
                 )}
 
                 <button
                   type="button"
+                  disabled={
+                    selectedControlOption === '' ||
+                    (selectedControlOption === CUSTOM_CONTROL_VALUE &&
+                      (!customControlName.trim() ||
+                        findControlOwnerRisk(customControlName) !== null))
+                  }
                   onClick={handleAddControl}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#1762b5] bg-[#1762b5] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0d559f] whitespace-nowrap"
+                  className="inline-flex h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Tambah Kontrol</span>
                 </button>
               </div>
+
+              {selectedControlOption === CUSTOM_CONTROL_VALUE &&
+                customControlName.trim().length > 0 &&
+                (() => {
+                  const ownerRisk = findControlOwnerRisk(customControlName);
+                  if (!ownerRisk) return null;
+                  return (
+                    <div className="mt-2 text-[11.5px] font-medium text-[#dc3545]">
+                      {ownerRisk === activeRiskCode
+                        ? `Kontrol "${customControlName.trim()}" sudah dipilih pada risiko ini dan tidak dapat ditambahkan dua kali.`
+                        : `Kontrol "${customControlName.trim()}" sudah dipilih pada risiko ${ownerRisk} dan tidak dapat dipilih lagi.`}
+                    </div>
+                  );
+                })()}
 
               {controlPickerError && (
                 <div className="mt-2 text-[11.5px] font-medium text-[#dc3545]">
@@ -1165,7 +1258,7 @@ export function PenilaianRisikoPage({
             </div>
 
             {controls.length === 0 ? (
-              <div className="rounded border border-dashed border-[#cfd9e4] bg-[#fbfcfe] px-4 py-6 text-center text-[13px] text-[#718096]">
+              <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#64748b]">
                 Belum ada kontrol yang dipilih. Silakan pilih kontrol pada menu
                 di atas lalu klik <b>Tambah Kontrol</b>.
               </div>
@@ -1177,21 +1270,21 @@ export function PenilaianRisikoPage({
                 return (
                   <div
                     key={ctrl.controlName}
-                    className="rounded-[6px] border border-[#dce3eb] bg-[#fbfcfe] p-4"
+                    className="rounded-xl border border-[#dce5f0] bg-[#f9fbfd] p-4"
                   >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e9eef4] pb-2.5">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-[#1762b5] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="rounded-md bg-[#1762b5] px-2.5 py-0.5 text-[11px] font-bold text-white">
                           Kontrol #{idx + 1}
                         </span>
-                        <span className="text-[14px] font-bold text-[#1d3554]">
+                        <span className="text-[14px] font-bold text-[#0f294a]">
                           {ctrl.controlName}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRemoveControl(idx)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#f5c2c7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#b4232c] hover:bg-[#fde8e8]"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#f5c2c7] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#b4232c] transition-colors hover:bg-[#fde8e8]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Hapus</span>
@@ -1200,8 +1293,8 @@ export function PenilaianRisikoPage({
 
                     <div className="grid grid-cols-12 gap-3 max-md:grid-cols-1">
                       {/* 1. Klaim Efektivitas Kontrol */}
-                      <div className="col-span-4 max-md:col-span-1 flex flex-col gap-1">
-                        <label className="text-[12px] font-bold text-[#536477]">
+                      <div className="col-span-4 max-md:col-span-1 flex flex-col gap-1.5">
+                        <label className="text-[12px] font-bold text-[#475569]">
                           1. Klaim Efektivitas Kontrol{' '}
                           <span className="text-[#dc3545]">*</span>
                         </label>
@@ -1271,8 +1364,8 @@ export function PenilaianRisikoPage({
                       </div>
 
                       {/* 2. Bukti Klaim */}
-                      <div className="col-span-12 max-md:col-span-1 flex flex-col gap-1">
-                        <label className="text-[12px] font-bold text-[#536477]">
+                      <div className="col-span-12 max-md:col-span-1 flex flex-col gap-1.5">
+                        <label className="text-[12px] font-bold text-[#475569]">
                           2. Bukti Klaim (Tautan URL HTTPS){' '}
                           <span className="text-[#dc3545]">*</span>
                         </label>
@@ -1285,10 +1378,10 @@ export function PenilaianRisikoPage({
                               updateControl(idx, { buktiKlaim: e.target.value })
                             }
                             placeholder="https://drive.mahkamahagung.go.id/bukti-kontrol"
-                            className={`flex-1 rounded border px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa] ${
+                            className={`flex-1 rounded-lg border px-3 py-2 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9] ${
                               urlInvalid
                                 ? 'border-[#dc3545] bg-[#fff5f5]'
-                                : 'border-[#cfd9e4] bg-white'
+                                : 'border-[#cbd5e1] bg-white'
                             }`}
                           />
                           {isValidHttpsUrl(ctrl.buktiKlaim) && (
@@ -1296,7 +1389,7 @@ export function PenilaianRisikoPage({
                               href={ctrl.buktiKlaim.trim()}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-[#08a9c4] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#08a9c4] bg-white px-3 py-2 text-[12px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd]"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
                               <span>Buka</span>
@@ -1312,8 +1405,8 @@ export function PenilaianRisikoPage({
                       </div>
 
                       {/* 3. Catatan Klaim */}
-                      <div className="col-span-12 max-md:col-span-1 flex flex-col gap-1">
-                        <label className="text-[12px] font-bold text-[#536477]">
+                      <div className="col-span-12 max-md:col-span-1 flex flex-col gap-1.5">
+                        <label className="text-[12px] font-bold text-[#475569]">
                           3. Catatan Klaim{' '}
                           <span className="text-[#dc3545]">*</span>
                         </label>
@@ -1324,7 +1417,7 @@ export function PenilaianRisikoPage({
                             updateControl(idx, { catatanKlaim: e.target.value })
                           }
                           placeholder="Jelaskan pelaksanaan kontrol dan dasar klaim efektivitasnya..."
-                          className="min-h-[75px] resize-y rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+                          className="min-h-[75px] resize-y rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
                         />
                       </div>
                     </div>
@@ -1337,19 +1430,24 @@ export function PenilaianRisikoPage({
       </section>
 
       {/* BAGIAN D: PENILAIAN RISIKO RESIDUAL */}
-      <section className="rounded-[7px] border border-[#dce3eb] bg-white p-[18px] shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e9eef4] pb-2.5">
-          <div>
-            <h2 className="m-0 text-[15px] font-bold text-[#1d3554]">
-              D. Penilaian Risiko Residual
-            </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[#718096]">
-              Penilaian risiko <b>setelah</b> memperhitungkan pengendalian yang
-              berjalan.
-            </p>
+      <section className="rounded-xl border border-[#dce5f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+              D
+            </span>
+            <div>
+              <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                Penilaian Risiko Residual
+              </h2>
+              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
+                Penilaian risiko <b>setelah</b> memperhitungkan pengendalian yang
+                berjalan.
+              </p>
+            </div>
           </div>
           {activeRiskLib && (
-            <span className="font-mono-num rounded bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
+            <span className="font-mono-num rounded-md bg-[#1762b5] px-2.5 py-1 text-[11px] font-bold text-white">
               {activeRiskLib.kodeRisiko}
             </span>
           )}
@@ -1357,8 +1455,8 @@ export function PenilaianRisikoPage({
 
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
-            <div className="flex flex-col gap-1">
-              <label className="text-[12px] font-bold text-[#536477]">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-bold text-[#475569]">
                 1. Probabilitas Residual{' '}
                 <span className="text-[#dc3545]">*</span>
               </label>
@@ -1368,7 +1466,7 @@ export function PenilaianRisikoPage({
                 onChange={(e) =>
                   setResidualProb(e.target.value ? Number(e.target.value) : '')
                 }
-                className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+                className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
               >
                 <option value="">-- Pilih Level Probabilitas Residual --</option>
                 {PROBABILITY_OPTIONS.map((opt) => (
@@ -1379,8 +1477,8 @@ export function PenilaianRisikoPage({
               </select>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-[12px] font-bold text-[#536477]">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-bold text-[#475569]">
                 2. Dampak Residual <span className="text-[#dc3545]">*</span>
               </label>
               <select
@@ -1391,7 +1489,7 @@ export function PenilaianRisikoPage({
                     e.target.value ? Number(e.target.value) : ''
                   )
                 }
-                className="rounded border border-[#cfd9e4] bg-white px-3 py-2 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+                className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
               >
                 <option value="">-- Pilih Level Dampak Residual --</option>
                 {IMPACT_OPTIONS.map((opt) => (
@@ -1404,13 +1502,13 @@ export function PenilaianRisikoPage({
           </div>
 
           {/* Hasil Penilaian Residual Terpisah */}
-          <div className="mt-2 rounded-[6px] border border-[#dce3eb] bg-[#f7faff] p-3.5">
+          <div className="mt-2 rounded-xl border border-[#dce5f0] bg-[#f7faff] p-3.5">
             <div className="text-[11px] font-bold uppercase tracking-wide text-[#52647a]">
               Hasil Penilaian Residual
             </div>
             {residualProb !== '' && residualImpact !== '' ? (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[12px] text-[#243247]">
+                <div className="text-[12.5px] text-[#1e293b]">
                   Probabilitas: <b>Level {residualProb}</b> · Dampak:{' '}
                   <b>Level {residualImpact}</b> · Skor:{' '}
                   <b className="font-mono-num">
@@ -1426,46 +1524,153 @@ export function PenilaianRisikoPage({
                 </span>
               </div>
             ) : (
-              <div className="mt-1 text-[12px] text-[#8492a3]">
+              <div className="mt-1 text-[12px] text-[#64748b]">
                 Lengkapi Probabilitas dan Dampak Residual untuk melihat hasil.
               </div>
             )}
           </div>
         </div>
       </section>
+
+      {/* LANJUT PILIH RISIKO BERIKUTNYA (SETELAH BAGIAN D) */}
+      <section className="rounded-xl border border-[#bfd8f5] bg-[#f4f9ff] p-5 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#d5e5f7] pb-3">
+          <div>
+            <h3 className="m-0 text-[14.5px] font-bold text-[#0f294a]">
+              Tahap Berikutnya: Lanjut ke Risiko Selanjutnya
+            </h3>
+            <p className="m-0 mt-0.5 text-[12px] text-[#52647a]">
+              {hasMetMinRisks
+                ? `Minimal ${MIN_SELECTED_RISKS} risiko sudah terpenuhi (${selectedRiskCodes.length} risiko dipilih). Anda masih dapat menambah risiko lain atau klik Simpan di bawah.`
+                : `Setelah melengkapi Bagian B, C, dan D untuk ${activeRiskLib.kodeRisiko}, lanjutkan pilih risiko ke-${selectedRiskCodes.length + 1} (kurang ${MIN_SELECTED_RISKS - selectedRiskCodes.length} risiko lagi untuk memenuhi minimal ${MIN_SELECTED_RISKS} risiko).`}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            <span
+              className={`rounded-full px-2.5 py-0.5 ${
+                isActivePartBFilled
+                  ? 'bg-[#e3f5eb] text-[#137a45]'
+                  : 'bg-[#fff2d8] text-[#9a6500]'
+              }`}
+            >
+              Bagian B {isActivePartBFilled ? '✓' : 'Belum Lengkap'}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 ${
+                isActivePartCFilled
+                  ? 'bg-[#e3f5eb] text-[#137a45]'
+                  : 'bg-[#fff2d8] text-[#9a6500]'
+              }`}
+            >
+              Bagian C {isActivePartCFilled ? '✓' : 'Belum Lengkap'}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 ${
+                isActivePartDFilled
+                  ? 'bg-[#e3f5eb] text-[#137a45]'
+                  : 'bg-[#fff2d8] text-[#9a6500]'
+              }`}
+            >
+              Bagian D {isActivePartDFilled ? '✓' : 'Belum Lengkap'}
+            </span>
+          </div>
+        </div>
+
+        {unselectedRisks.length > 0 ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[280px] flex-1 flex flex-col gap-1.5">
+              <label className="text-[12px] font-bold text-[#475569]">
+                Pilih Risiko Berikutnya (Risiko ke-
+                {selectedRiskCodes.length + 1} dari min. {MIN_SELECTED_RISKS})
+              </label>
+              <select
+                disabled={!canEdit}
+                value={
+                  unselectedRisks.some(
+                    (r) => r.kodeRisiko === nextRiskPickerValue
+                  )
+                    ? nextRiskPickerValue
+                    : ''
+                }
+                onChange={(e) => setNextRiskPickerValue(e.target.value)}
+                className="h-[40px] rounded-lg border border-[#bfd3ea] bg-white px-3 text-[13px] text-[#1e293b]"
+              >
+                <option value="">-- Pilih Risiko Berikutnya --</option>
+                {unselectedRisks.map((risk) => (
+                  <option key={risk.kodeRisiko} value={risk.kodeRisiko}>
+                    {risk.kodeRisiko} — {risk.pernyataanRisiko}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              disabled={!nextRiskPickerValue}
+              onClick={() => handleAddOrFocusRisk(nextRiskPickerValue, true)}
+              className="inline-flex h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Lanjut Isi Risiko Ini</span>
+            </button>
+          </div>
+        ) : (
+          <div className="text-[12.5px] font-medium text-[#135c35]">
+            Seluruh risiko dari pustaka ({RISK_CONTROL_LIBRARY.length} risiko)
+            telah ditambahkan.
+          </div>
+        )}
+      </section>
         </>
       )}
 
       {/* Tombol Akhir Formulir */}
-      <div className="flex flex-wrap items-center justify-end gap-2.5 rounded-[7px] border border-[#dce3eb] bg-white px-5 py-4 shadow-[0_2px_5px_rgba(38,56,75,0.03)]">
-        <button
-          type="button"
-          onClick={handleCancel}
-          className="cursor-pointer rounded border border-[#ccd7e3] bg-white px-4 py-2 text-[13px] font-semibold text-[#536477] hover:bg-[#f8fafc]"
-        >
-          Batal
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-white px-5 py-4 shadow-[0_1px_3px_rgba(15,41,74,0.04)]">
+        <div className="text-[12.5px] text-[#475569]">
+          {satkerSavedRisks.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#135c35]">
+              <CheckCircle2 className="h-4 w-4 text-[#198754]" />
+              <span>
+                Tersimpan ({satkerSavedRisks.length} risiko) · Tetap dapat
+                diedit dan disimpan ulang
+                {satkerSavedRisks.length < MIN_SELECTED_RISKS
+                  ? ` (perlu ${MIN_SELECTED_RISKS - satkerSavedRisks.length} risiko lagi untuk status SELESAI)`
+                  : ''}
+              </span>
+            </span>
+          ) : selectedRiskCodes.length > 0 ? (
+            <span>
+              Dipilih <b>{selectedRiskCodes.length}</b> dari minimal{' '}
+              <b>{MIN_SELECTED_RISKS} risiko</b>. Anda dapat menyimpan progres
+              kapan saja setelah melengkapi Bagian B, C, dan D.
+            </span>
+          ) : (
+            <span>
+              Pilih 1 risiko terlebih dahulu pada Bagian A untuk mulai mengisi.
+            </span>
+          )}
+        </div>
 
-        {canEdit && (
-          <>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-4 py-2 text-[13px] font-semibold text-[#475569] transition-colors hover:bg-[#f8fafc]"
+          >
+            Batal
+          </button>
+
+          {canEdit && (
             <button
               type="button"
-              disabled={!hasMetMinRisks}
-              onClick={() => handleSave(false)}
-              className="cursor-pointer rounded border border-[#08a9c4] bg-white px-4 py-2 text-[13px] font-semibold text-[#0796b0] hover:bg-[#f0fbfd] disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={selectedRiskCodes.length === 0}
+              onClick={handleSave}
+              className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-5 py-2 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-45"
             >
               Simpan
             </button>
-            <button
-              type="button"
-              disabled={!hasMetMinRisks}
-              onClick={() => handleSave(true)}
-              className="cursor-pointer rounded border border-[#1762b5] bg-[#1762b5] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Simpan dan Kembali
-            </button>
-          </>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Modals */}

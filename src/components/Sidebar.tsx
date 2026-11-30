@@ -29,44 +29,44 @@ export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
     activePage === 'ppg-monev';
 
   const navBtnClass = (isActive: boolean) =>
-    `w-full px-[19px] py-[14px] max-md:w-auto max-md:min-w-max max-md:px-3 max-md:py-3 border-0 border-b border-white/15 max-md:border-b-0 max-md:border-r text-left font-semibold text-[14px] cursor-pointer flex items-center gap-[13px] transition-colors whitespace-nowrap shrink-0 ${
+    `w-full px-3.5 py-2.5 rounded-lg max-md:w-auto max-md:min-w-max max-md:px-3 max-md:py-2.5 text-left font-semibold text-[13.5px] cursor-pointer flex items-center gap-3 transition-colors duration-150 whitespace-nowrap shrink-0 ${
       isActive
-        ? 'bg-[#104b91] text-white'
-        : 'bg-transparent text-white hover:bg-[#104b91]'
+        ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+        : 'bg-transparent text-white/85 hover:bg-white/10 hover:text-white'
     }`;
 
   const subBtnClass = (isActive: boolean) =>
-    `w-full pl-[42px] pr-[16px] py-[11px] max-md:w-auto max-md:min-w-max max-md:px-3 max-md:py-3 border-0 border-b border-white/10 max-md:border-b-0 max-md:border-r text-left text-[13px] cursor-pointer flex items-center gap-[10px] transition-colors whitespace-nowrap shrink-0 ${
+    `w-full pl-9 pr-3 py-2 rounded-lg max-md:w-auto max-md:min-w-max max-md:px-3 max-md:py-2 text-left text-[13px] cursor-pointer flex items-center gap-2.5 transition-colors duration-150 whitespace-nowrap shrink-0 ${
       isActive
-        ? 'bg-[#0b3e7b] text-white font-bold'
-        : 'bg-[#17519c]/70 text-[#e4effc] font-medium hover:bg-[#104b91] hover:text-white'
+        ? 'bg-[#093263] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+        : 'bg-transparent text-[#dceafc] font-medium hover:bg-white/10 hover:text-white'
     }`;
 
   return (
-    <aside className="w-[258px] max-lg:w-[225px] max-md:w-full bg-[#1d5fb2] text-white shrink-0 flex flex-col">
+    <aside className="w-[264px] max-lg:w-[232px] max-md:w-full bg-gradient-to-b from-[#134e94] via-[#104584] to-[#0b3568] text-white shrink-0 flex flex-col border-r border-[#0c396e]">
       {/* Brand Block */}
-      <div className="h-[112px] max-md:h-[75px] bg-white text-[#15569c] flex items-center px-[22px] max-md:px-4 gap-[12px] border-b border-[#d6e0eb]">
+      <div className="h-[96px] max-md:h-[72px] bg-white text-[#15569c] flex items-center px-5 max-md:px-4 gap-3 border-b border-[#dce5f0]">
         <div
-          className="text-[36px] font-black tracking-[-4px] text-[#1674bb] leading-none select-none pr-1"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#1762b5] to-[#0b4587] text-[24px] font-black tracking-tighter text-white shadow-sm select-none"
           aria-hidden="true"
         >
           W
         </div>
         <div className="min-w-0">
-          <div className="font-extrabold text-[15px] tracking-tight text-[#15569c] leading-tight">
+          <div className="font-extrabold text-[15.5px] tracking-tight text-[#0f3d73] leading-tight">
             WASTITAMA
           </div>
-          <small className="block text-[9px] font-bold leading-[1.3] text-[#333333] tracking-[0.3px] mt-0.5">
+          <small className="block text-[9.5px] font-bold leading-[1.35] text-[#475569] tracking-[0.25px] mt-0.5">
             BADAN PENGAWASAN
             <br />
-            MAHKAMAH AGUNG REPUBLIK INDONESIA
+            MAHKAMAH AGUNG RI
           </small>
         </div>
       </div>
 
       {/* Navigation */}
       <nav
-        className="py-2 max-md:py-0 max-md:flex max-md:overflow-x-auto"
+        className="flex-1 p-3 space-y-1 max-md:p-2 max-md:space-y-0 max-md:gap-1 max-md:flex max-md:overflow-x-auto"
         aria-label="Menu utama"
       >
         {/* 1. Pengawasan Reguler */}
@@ -90,18 +90,18 @@ export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
         </button>
 
         {/* 3. PPG (Program Pengendalian Gratifikasi) */}
-        <div className="max-md:flex max-md:items-center">
+        <div className="pt-1 max-md:pt-0 max-md:flex max-md:items-center max-md:gap-1">
           <button
             type="button"
             onClick={() => setPpgOpen((prev) => !prev)}
             aria-expanded={ppgOpen}
             className={`${navBtnClass(isPpgActive)} justify-between`}
           >
-            <span className="flex items-center gap-[13px] min-w-0">
+            <span className="flex items-center gap-3 min-w-0">
               <ShieldCheck className="h-4 w-4 shrink-0 opacity-90" />
               <span className="truncate">PPG</span>
             </span>
-            <span className="max-md:hidden opacity-85">
+            <span className="max-md:hidden opacity-80">
               {ppgOpen ? (
                 <ChevronDown className="h-4 w-4" />
               ) : (
@@ -111,9 +111,9 @@ export function Sidebar({ activePage, userRole, onNavigate }: SidebarProps) {
           </button>
 
           {ppgOpen && (
-            <div className="max-md:flex max-md:items-center">
-              <div className="max-md:hidden px-[18px] py-1.5 text-[10px] tracking-[0.6px] text-[#c8ddf5] uppercase font-semibold bg-[#17519c]/50 border-b border-white/10">
-                Program Pengendalian Gratifikasi
+            <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1.5 max-md:mt-0 max-md:bg-transparent max-md:p-0 max-md:flex max-md:items-center max-md:gap-1">
+              <div className="max-md:hidden px-2.5 py-1 text-[10px] tracking-[0.5px] text-[#bfd8f8] uppercase font-semibold">
+                Pengendalian Gratifikasi
               </div>
 
               <button

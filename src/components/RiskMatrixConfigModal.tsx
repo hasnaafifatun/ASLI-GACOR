@@ -114,14 +114,14 @@ export function RiskMatrixConfigModal({
       onSave={canEdit ? handleSave : undefined}
       saveLabel="Simpan Konfigurasi Matriks"
     >
-      <div className="space-y-4 text-[13px] text-[#243247]">
-        <div className="rounded border border-[#f0d79d] bg-[#fff8e8] px-3 py-2 text-[12px] text-[#785716]">
+      <div className="space-y-4 text-[13px] text-[#1e293b]">
+        <div className="rounded-xl border border-[#f0d79d] bg-[#fff8e8] px-3.5 py-2.5 text-[12px] font-medium text-[#785716]">
           Matriks Analisis Risiko 5×5 (5 Skala Kemungkinan × 5 Skala Dampak)
           beserta Tabel Status Risiko sesuai ketentuan yang berlaku.
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-[12px] font-bold text-[#536477]">
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[12px] font-bold text-[#475569]">
             Dasar Ketentuan / Catatan Konfigurasi
           </label>
           <input
@@ -129,12 +129,12 @@ export function RiskMatrixConfigModal({
             disabled={!canEdit}
             value={draft.note}
             onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-            className="rounded border border-[#cfd9e4] bg-white px-2.5 py-1.5 text-[13px] text-[#243247] disabled:bg-[#f4f7fa]"
+            className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
           />
         </div>
 
         {/* Matriks Analisis Risiko 5x5 */}
-        <div className="overflow-x-auto rounded border border-[#94a3b8]">
+        <div className="overflow-x-auto rounded-xl border border-[#94a3b8]">
           <table className="w-full min-w-[700px] border-collapse text-[11.5px]">
             <thead>
               <tr className="bg-[#f8fafc] text-[#1e293b]">
@@ -249,10 +249,10 @@ export function RiskMatrixConfigModal({
 
         {/* Tabel Status Risiko */}
         <div>
-          <div className="mb-1.5 text-[12.5px] font-bold text-[#1d3554]">
+          <div className="mb-1.5 text-[12.5px] font-bold text-[#0f294a]">
             Tabel Status Risiko
           </div>
-          <div className="overflow-x-auto rounded border border-[#94a3b8]">
+          <div className="overflow-x-auto rounded-xl border border-[#94a3b8]">
             <table className="w-full border-collapse text-[12px]">
               <thead>
                 <tr className="bg-[#f8fafc] text-[#1e293b]">
@@ -295,11 +295,11 @@ export function RiskMatrixConfigModal({
             <button
               type="button"
               onClick={handleReset}
-              className="cursor-pointer rounded border border-[#ccd7e3] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#536477] hover:bg-[#f8fafc]"
+              className="cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#475569] transition-colors hover:bg-[#f8fafc]"
             >
               Reset ke Default (5×5)
             </button>
-            <span className="text-[11px] text-[#718096]">
+            <span className="text-[11.5px] text-[#64748b]">
               Perubahan langsung diterapkan pada hasil Inherent &amp; Residual.
             </span>
           </div>
