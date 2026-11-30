@@ -2,6 +2,8 @@ import {
   AnnualEvalMap,
   AnnualEvalSatkerRecord,
   AuditKinerjaItem,
+  KupangSatkerStatus,
+  KupangWilayahSatker,
   MasterSatker,
   MonevActivityItem,
   MonevProgramGroup,
@@ -1097,3 +1099,347 @@ export function exportAnnualMonevExcel(record: AnnualEvalSatkerRecord) {
   anchor.click();
   URL.revokeObjectURL(url);
 }
+
+export const KUPANG_BASELINE_SUMMARY = {
+  totalSatker: 17,
+  selesaiEvaluasi: 8,
+  prosesAudit: 6,
+  belumDiperiksa: 3,
+  progresWilayah: 47,
+};
+
+export const KUPANG_WILAYAH_SATKERS: KupangWilayahSatker[] = [
+  {
+    no: '1',
+    uniqueId: 'KUPANG::PT-00',
+    kodeSatker: 100,
+    namaSatker: 'Pengadilan Tinggi Kupang',
+    jenis: 'Tingkat II',
+    upgLevel: 'UPG Tingkat 2',
+    isParent: true,
+    defaultProgress: 47,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.1',
+    uniqueId: 'KUPANG::PN-01',
+    kodeSatker: 101,
+    namaSatker: 'Pengadilan Negeri Kupang',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.2',
+    uniqueId: 'KUPANG::PN-02',
+    kodeSatker: 102,
+    namaSatker: 'Pengadilan Negeri Atambua',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.3',
+    uniqueId: 'KUPANG::PN-03',
+    kodeSatker: 103,
+    namaSatker: 'Pengadilan Negeri Soe',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 80,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.4',
+    uniqueId: 'KUPANG::PN-04',
+    kodeSatker: 104,
+    namaSatker: 'Pengadilan Negeri Kefamenanu',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 80,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.5',
+    uniqueId: 'KUPANG::PN-05',
+    kodeSatker: 105,
+    namaSatker: 'Pengadilan Negeri Waingapu',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 60,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.6',
+    uniqueId: 'KUPANG::PN-06',
+    kodeSatker: 106,
+    namaSatker: 'Pengadilan Negeri Waikabubak',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.7',
+    uniqueId: 'KUPANG::PN-07',
+    kodeSatker: 107,
+    namaSatker: 'Pengadilan Negeri Ende',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 40,
+    defaultStatus: 'Belum Diperiksa',
+  },
+  {
+    no: '1.8',
+    uniqueId: 'KUPANG::PN-08',
+    kodeSatker: 108,
+    namaSatker: 'Pengadilan Negeri Maumere',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 0,
+    defaultStatus: 'Belum Diperiksa',
+  },
+  {
+    no: '1.9',
+    uniqueId: 'KUPANG::PN-09',
+    kodeSatker: 109,
+    namaSatker: 'Pengadilan Negeri Larantuka',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.10',
+    uniqueId: 'KUPANG::PN-10',
+    kodeSatker: 110,
+    namaSatker: 'Pengadilan Negeri Ruteng',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 60,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.11',
+    uniqueId: 'KUPANG::PN-11',
+    kodeSatker: 111,
+    namaSatker: 'Pengadilan Negeri Bajawa',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 40,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.12',
+    uniqueId: 'KUPANG::PN-12',
+    kodeSatker: 112,
+    namaSatker: 'Pengadilan Negeri Kalabahi',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.13',
+    uniqueId: 'KUPANG::PN-13',
+    kodeSatker: 113,
+    namaSatker: 'Pengadilan Negeri Lembata',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 80,
+    defaultStatus: 'Proses Audit',
+  },
+  {
+    no: '1.14',
+    uniqueId: 'KUPANG::PN-14',
+    kodeSatker: 114,
+    namaSatker: 'Pengadilan Negeri Rote Ndao',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 40,
+    defaultStatus: 'Belum Diperiksa',
+  },
+  {
+    no: '1.15',
+    uniqueId: 'KUPANG::PN-15',
+    kodeSatker: 115,
+    namaSatker: 'Pengadilan Negeri Labuan Bajo',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 100,
+    defaultStatus: 'Selesai Evaluasi',
+  },
+  {
+    no: '1.16',
+    uniqueId: 'KUPANG::PN-16',
+    kodeSatker: 116,
+    namaSatker: 'Pengadilan Negeri Oelamasi',
+    jenis: 'Tingkat I',
+    upgLevel: 'UPG Tingkat 3',
+    defaultProgress: 60,
+    defaultStatus: 'Proses Audit',
+  },
+];
+
+export function createKupangSeedAnnualRecord(
+  year: string,
+  satker: KupangWilayahSatker
+): AnnualEvalSatkerRecord {
+  const entries = createInitialAnnualEval();
+  const slug = satker.namaSatker.toLowerCase().replace(/\s+/g, '-');
+  const pct = satker.defaultProgress;
+
+  // Determine how many activities are completed/scored based on target percentage
+  const completedCount =
+    pct >= 100 ? 6 : pct >= 80 ? 5 : pct >= 60 ? 4 : pct >= 40 ? 2 : 0;
+
+  MONEV_ACTIVITIES.forEach((act, idx) => {
+    const maxW = act.weight ?? 0;
+    if (idx < completedCount) {
+      entries[act.code] = {
+        score: maxW,
+        valid: 'Berlaku',
+        evidence: `https://drive.mahkamahagung.go.id/ppg/${year}/${slug}/${act.code.replace(/\./g, '-')}`,
+        note:
+          pct >= 100
+            ? 'Terverifikasi lengkap oleh Evaluator PT Kupang'
+            : 'Dokumen awal tersedia, sedang dalam verifikasi',
+      };
+    } else if (pct > 0 && idx === completedCount && satker.defaultStatus === 'Proses Audit') {
+      entries[act.code] = {
+        score: Number((maxW * 0.5).toFixed(1)),
+        valid: 'Berlaku',
+        evidence: `https://drive.mahkamahagung.go.id/ppg/${year}/${slug}/draft-${act.code.replace(/\./g, '-')}`,
+        note: 'Dalam proses audit dan kelengkapan bukti dukung',
+      };
+    }
+  });
+
+  return {
+    key: `${year}::${satker.uniqueId}`,
+    year,
+    satkerUniqueId: satker.uniqueId,
+    upgLevel: satker.upgLevel,
+    kodeSatker: satker.kodeSatker,
+    namaSatker: satker.namaSatker,
+    entries,
+    updatedAt: '',
+  };
+}
+
+export function createKupangSeedMonevRecord(
+  year: string,
+  satker: KupangWilayahSatker
+): MonevSatkerRecord {
+  const statuses = createEmptyMonevStatuses();
+  const pct = satker.defaultProgress;
+  const completedCount =
+    pct >= 100 ? 6 : pct >= 80 ? 5 : pct >= 60 ? 4 : pct >= 40 ? 2 : 0;
+
+  MONEV_ACTIVITIES.forEach((act, idx) => {
+    if (idx < completedCount) {
+      statuses[act.code] = ['Selesai', 'Selesai', 'Selesai', 'Selesai'];
+    } else if (pct > 0 && idx === completedCount) {
+      statuses[act.code] = [
+        'Selesai',
+        'Dalam Proses',
+        'Belum Dimulai',
+        'Belum Dimulai',
+      ];
+    } else if (pct > 0) {
+      statuses[act.code] = [
+        'Dalam Proses',
+        'Belum Dimulai',
+        'Belum Dimulai',
+        '—',
+      ];
+    }
+  });
+
+  return {
+    key: `${year}::${satker.uniqueId}`,
+    year,
+    satkerUniqueId: satker.uniqueId,
+    upgLevel: satker.upgLevel,
+    kodeSatker: satker.kodeSatker,
+    namaSatker: satker.namaSatker,
+    statuses,
+    updatedAt: '',
+  };
+}
+
+export function exportKupangRekapExcel(
+  year: string,
+  rows: {
+    satker: KupangWilayahSatker;
+    progress: number;
+    status: KupangSatkerStatus;
+  }[],
+  summary: {
+    totalSatker: number;
+    selesaiEvaluasi: number;
+    prosesAudit: number;
+    belumDiperiksa: number;
+    progresWilayah: number;
+  }
+) {
+  const escapeHtml = (str: string) =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const bodyRows = rows
+    .map(
+      ({ satker, progress, status }) => `
+      <tr style="background:${satker.isParent ? '#e8f2fc' : '#ffffff'};font-weight:${satker.isParent ? 'bold' : 'normal'};">
+        <td>${escapeHtml(satker.no)}</td>
+        <td>${escapeHtml(satker.namaSatker)}</td>
+        <td>${escapeHtml(satker.jenis)}</td>
+        <td style="text-align:right;">${progress}%</td>
+        <td>${satker.isParent ? `${summary.totalSatker} Satker` : escapeHtml(status)}</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const html = `
+  <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+  <head><meta charset="UTF-8" /></head>
+  <body>
+    <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+      <tr>
+        <th colspan="5" style="background:#1762b5;color:#ffffff;font-size:14px;text-align:left;">
+          REKAPITULASI MONITORING & EVALUASI (MONEV) PPG – WILAYAH PENGADILAN TINGGI KUPANG (${escapeHtml(year)})
+        </th>
+      </tr>
+      <tr>
+        <td><b>Total Satker</b></td>
+        <td>${summary.totalSatker}</td>
+        <td><b>Progres Wilayah</b></td>
+        <td colspan="2">${summary.progresWilayah}% (Selesai: ${summary.selesaiEvaluasi}, Proses Audit: ${summary.prosesAudit}, Belum Diperiksa: ${summary.belumDiperiksa})</td>
+      </tr>
+      <tr style="background:#0f6f73;color:#ffffff;font-weight:bold;">
+        <th>No</th>
+        <th>Satuan Kerja</th>
+        <th>Jenis</th>
+        <th>Progres Evaluasi</th>
+        <th>Status</th>
+      </tr>
+      ${bodyRows}
+    </table>
+  </body>
+  </html>`;
+
+  const blob = new Blob(['\ufeff' + html], {
+    type: 'application/vnd.ms-excel;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `Rekap_Monev_PPG_PT_Kupang_${year}.xls`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
