@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Lock, Unlock } from 'lucide-react';
 import {
   createDefaultRiskMatrix,
   IMPACT_OPTIONS,
@@ -17,7 +18,6 @@ interface RiskMatrixConfigModalProps {
 }
 
 const CATEGORIES: RiskLevelCategory[] = [
-  'Sangat Rendah',
   'Rendah',
   'Moderat',
   'Tinggi',
@@ -29,9 +29,8 @@ export function getCategoryBadgeClass(
 ): string {
   switch (category) {
     case 'Sangat Rendah':
-      return 'bg-[#e3f5eb] text-[#137a45] border-[#b7e2cb]';
     case 'Rendah':
-      return 'bg-[#e4f0fc] text-[#155da8] border-[#b5d4f5]';
+      return 'bg-[#e3f5eb] text-[#137a45] border-[#b7e2cb]';
     case 'Moderat':
       return 'bg-[#fef9c3] text-[#854d0e] border-[#fde047]';
     case 'Tinggi':
@@ -43,20 +42,28 @@ export function getCategoryBadgeClass(
   }
 }
 
+export function getCategoryDisplayLabel(
+  category: RiskLevelCategory | null
+): string {
+  if (!category) return '—';
+  if (category === 'Ekstrim/Sangat Tinggi') return 'Ekstrem';
+  if (category === 'Sangat Rendah') return 'Rendah';
+  return category;
+}
+
 export function getMatrixCellColorClass(
   category: RiskLevelCategory | null
 ): string {
   switch (category) {
     case 'Sangat Rendah':
-      return 'bg-[#159947] text-[#0b2e16]';
     case 'Rendah':
-      return 'bg-[#2a76bd] text-[#0c2745]';
+      return 'bg-[#198754] text-white';
     case 'Moderat':
-      return 'bg-[#f9f346] text-[#1f2937]';
+      return 'bg-[#facc15] text-[#1f2937]';
     case 'Tinggi':
-      return 'bg-[#ea9855] text-[#291707]';
+      return 'bg-[#f97316] text-white';
     case 'Ekstrim/Sangat Tinggi':
-      return 'bg-[#d63342] text-[#2b090c]';
+      return 'bg-[#dc2626] text-white';
     default:
       return 'bg-[#edf1f5] text-[#475569]';
   }
@@ -75,10 +82,14 @@ export function RiskMatrixConfigModal({
     if (open) {
       setDraft({
         ...config,
+        isLocked: config.isLocked ?? true,
         grid: { ...config.grid },
       });
     }
   }, [open, config]);
+
+  const isLocked = draft.isLocked ?? true;
+  const allowCellEdit = canEdit && !isLocked;
 
   const handleCellChange = (
     prob: number,
@@ -95,7 +106,10 @@ export function RiskMatrixConfigModal({
   };
 
   const handleReset = () => {
-    setDraft(createDefaultRiskMatrix());
+    setDraft({
+      ...createDefaultRiskMatrix(),
+      isLocked: draft.isLocked ?? true,
+    });
   };
 
   const handleSave = () => {
@@ -109,15 +123,57 @@ export function RiskMatrixConfigModal({
   return (
     <Modal
       open={open}
-      title="Matriks Analisis Risiko 5×5 & Tabel Status Risiko"
+      title="Matriks Analisis Risiko 5×5 & Kunci Standar Penilaian"
       onClose={onClose}
       onSave={canEdit ? handleSave : undefined}
-      saveLabel="Simpan Konfigurasi Matriks"
+      saveLabel="Simpan & Terapkan Konfigurasi"
     >
       <div className="space-y-4 text-[13px] text-[#1e293b]">
-        <div className="rounded-xl border border-[#f0d79d] bg-[#fff8e8] px-3.5 py-2.5 text-[12px] font-medium text-[#785716]">
-          Matriks Analisis Risiko 5×5 (5 Skala Kemungkinan × 5 Skala Dampak)
-          beserta Tabel Status Risiko sesuai ketentuan yang berlaku.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-3">
+          <div className="text-[12.5px] text-[#334155]">
+            <div className="font-bold text-[#0f294a]">
+              Status Matriks 5×5:{' '}
+              <span
+                className={
+                  isLocked ? 'text-[#137a45]' : 'text-[#b45309]'
+                }
+              >
+                {isLocked
+                  ? 'Terkunci (Standar Resmi UPG Pusat)'
+                  : 'Terbuka (Mode Penyesuaian UPG Pusat)'}
+              </span>
+            </div>
+            <div className="mt-0.5 text-[11.5px] text-[#64748b]">
+              Skor 1–4: Rendah (Hijau) · 5–9: Moderat (Kuning) · 10–15: Tinggi
+              (Oranye) · 16–25: Ekstrem (Merah)
+            </div>
+          </div>
+
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() =>
+                setDraft((prev) => ({ ...prev, isLocked: !(prev.isLocked ?? true) }))
+              }
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[12px] font-semibold transition-colors whitespace-nowrap ${
+                isLocked
+                  ? 'border-[#f0d79d] bg-[#fff8e8] text-[#9a6500] hover:bg-[#fef0cc]'
+                  : 'border-[#b7e2cb] bg-[#e3f5eb] text-[#137a45] hover:bg-[#d1eedf]'
+              }`}
+            >
+              {isLocked ? (
+                <>
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span>Buka Kunci untuk Edit</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Kunci Matriks 5×5</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -126,27 +182,27 @@ export function RiskMatrixConfigModal({
           </label>
           <input
             type="text"
-            disabled={!canEdit}
+            disabled={!allowCellEdit}
             value={draft.note}
             onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-            className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9]"
+            className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#1e293b] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
           />
         </div>
 
         {/* Matriks Analisis Risiko 5x5 */}
-        <div className="overflow-x-auto rounded-xl border border-[#94a3b8]">
+        <div className="overflow-x-auto rounded-xl border border-[#cbd5e1]">
           <table className="w-full min-w-[700px] border-collapse text-[11.5px]">
             <thead>
-              <tr className="bg-[#f8fafc] text-[#1e293b]">
+              <tr className="bg-[#f1f5f9] text-[#0f294a]">
                 <th
                   colSpan={3}
-                  className="border border-[#94a3b8] px-2.5 py-2 text-center font-bold uppercase tracking-wide"
+                  className="border border-[#cbd5e1] px-2.5 py-2 text-center font-bold uppercase tracking-wide"
                 >
-                  MATRIKS ANALISIS RISIKO 5X5
+                  MATRIKS ANALISIS RISIKO 5×5
                 </th>
                 <th
                   colSpan={5}
-                  className="border border-[#94a3b8] px-2.5 py-2 text-center font-bold uppercase tracking-wide"
+                  className="border border-[#cbd5e1] px-2.5 py-2 text-center font-bold uppercase tracking-wide"
                 >
                   DAMPAK
                 </th>
@@ -154,28 +210,26 @@ export function RiskMatrixConfigModal({
               <tr className="bg-[#f8fafc] text-[#1e293b]">
                 <th
                   rowSpan={2}
-                  className="border border-[#94a3b8] px-2 py-1.5 text-center font-bold uppercase"
+                  className="border border-[#cbd5e1] px-2 py-1.5 text-center font-bold uppercase"
                 >
                   DESKRIPSI
                 </th>
                 <th
                   rowSpan={2}
-                  className="border border-[#94a3b8] px-2 py-1.5 text-center font-bold uppercase"
+                  className="border border-[#cbd5e1] px-2 py-1.5 text-center font-bold uppercase"
                 >
                   KEMUNGKINAN
                 </th>
                 <th
                   rowSpan={2}
-                  className="border border-[#94a3b8] px-2 py-1.5 text-center font-bold uppercase"
+                  className="border border-[#cbd5e1] px-2 py-1.5 text-center font-bold uppercase"
                 >
                   SKALA
-                  <br />
-                  KEMUNGKINAN
                 </th>
                 {IMPACT_OPTIONS.map((imp) => (
                   <th
                     key={imp.value}
-                    className="border border-[#94a3b8] px-2 py-1.5 text-center font-bold uppercase"
+                    className="border border-[#cbd5e1] px-2 py-1.5 text-center font-bold uppercase"
                   >
                     {imp.shortDesc}
                   </th>
@@ -185,7 +239,7 @@ export function RiskMatrixConfigModal({
                 {IMPACT_OPTIONS.map((imp) => (
                   <th
                     key={imp.value}
-                    className="border border-[#94a3b8] px-2 py-1 text-center font-bold tabular-nums"
+                    className="border border-[#cbd5e1] px-2 py-1 text-center font-bold tabular-nums"
                   >
                     {imp.value}
                   </th>
@@ -195,13 +249,13 @@ export function RiskMatrixConfigModal({
             <tbody>
               {[...PROBABILITY_OPTIONS].reverse().map((prob) => (
                 <tr key={prob.value}>
-                  <td className="border border-[#94a3b8] bg-white px-2 py-2 text-center text-[11px] font-bold text-[#1e293b]">
+                  <td className="border border-[#cbd5e1] bg-white px-2 py-2 text-center text-[11px] font-bold text-[#1e293b]">
                     {prob.shortDesc}
                   </td>
-                  <td className="border border-[#94a3b8] bg-white px-2 py-2 text-center text-[11px] font-semibold text-[#1e293b] whitespace-nowrap">
+                  <td className="border border-[#cbd5e1] bg-white px-2 py-2 text-center text-[11px] font-semibold text-[#1e293b] whitespace-nowrap tabular-nums">
                     {prob.range}
                   </td>
-                  <td className="border border-[#94a3b8] bg-white px-2 py-2 text-center text-[12px] font-bold text-[#1e293b] tabular-nums">
+                  <td className="border border-[#cbd5e1] bg-white px-2 py-2 text-center text-[12px] font-bold text-[#1e293b] tabular-nums">
                     {prob.value}
                   </td>
                   {IMPACT_OPTIONS.map((imp) => {
@@ -211,17 +265,24 @@ export function RiskMatrixConfigModal({
                     return (
                       <td
                         key={key}
-                        className={`border border-[#94a3b8] px-1.5 py-2 text-center ${getMatrixCellColorClass(
+                        className={`border border-[#cbd5e1] px-1.5 py-2 text-center ${getMatrixCellColorClass(
                           currentCat
                         )}`}
                       >
-                        <div className="font-mono-num text-[13px] font-extrabold leading-tight">
+                        <div className="font-mono-num text-[14px] font-extrabold leading-tight">
                           {score}
                         </div>
-                        {canEdit && (
+                        <div className="mt-0.5 text-[10px] font-semibold opacity-95">
+                          {getCategoryDisplayLabel(currentCat)}
+                        </div>
+                        {allowCellEdit && (
                           <select
                             aria-label={`Kategori risiko ${prob.value}x${imp.value}`}
-                            value={currentCat}
+                            value={
+                              currentCat === 'Sangat Rendah'
+                                ? 'Rendah'
+                                : currentCat
+                            }
                             onChange={(e) =>
                               handleCellChange(
                                 prob.value,
@@ -229,11 +290,11 @@ export function RiskMatrixConfigModal({
                                 e.target.value as RiskLevelCategory
                               )
                             }
-                            className="mt-1 w-full rounded border border-black/20 bg-white/90 px-1 py-0.5 text-[10px] font-semibold text-[#1e293b]"
+                            className="mt-1 w-full rounded border border-black/20 bg-white/95 px-1 py-0.5 text-[10px] font-semibold text-[#1e293b]"
                           >
                             {CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
-                                {cat}
+                                {getCategoryDisplayLabel(cat)}
                               </option>
                             ))}
                           </select>
@@ -250,20 +311,20 @@ export function RiskMatrixConfigModal({
         {/* Tabel Status Risiko */}
         <div>
           <div className="mb-1.5 text-[12.5px] font-bold text-[#0f294a]">
-            Tabel Status Risiko
+            Klasifikasi Status Risiko (Skor 1–25)
           </div>
-          <div className="overflow-x-auto rounded-xl border border-[#94a3b8]">
+          <div className="overflow-x-auto rounded-xl border border-[#cbd5e1]">
             <table className="w-full border-collapse text-[12px]">
               <thead>
-                <tr className="bg-[#f8fafc] text-[#1e293b]">
-                  <th className="border border-[#94a3b8] px-3 py-2 text-center font-bold uppercase">
-                    DESKRIPSI
+                <tr className="bg-[#f1f5f9] text-[#1e293b]">
+                  <th className="border border-[#cbd5e1] px-3 py-2 text-center font-bold uppercase">
+                    TINGKAT RISIKO
                   </th>
-                  <th className="w-[100px] border border-[#94a3b8] px-3 py-2 text-center font-bold uppercase">
+                  <th className="w-[100px] border border-[#cbd5e1] px-3 py-2 text-center font-bold uppercase">
                     LEVEL
                   </th>
-                  <th className="w-[180px] border border-[#94a3b8] px-3 py-2 text-center font-bold uppercase">
-                    RANGE NILAI
+                  <th className="w-[180px] border border-[#cbd5e1] px-3 py-2 text-center font-bold uppercase">
+                    RENTANG SKOR
                   </th>
                 </tr>
               </thead>
@@ -271,16 +332,16 @@ export function RiskMatrixConfigModal({
                 {RISK_STATUS_TABLE.map((row) => (
                   <tr key={row.level}>
                     <td
-                      className={`border border-[#94a3b8] px-3 py-2 text-center font-bold uppercase ${getMatrixCellColorClass(
+                      className={`border border-[#cbd5e1] px-3 py-2 text-center font-bold uppercase ${getMatrixCellColorClass(
                         row.category
                       )}`}
                     >
                       {row.deskripsi}
                     </td>
-                    <td className="border border-[#94a3b8] bg-white px-3 py-2 text-center font-bold text-[#1e293b] tabular-nums">
+                    <td className="border border-[#cbd5e1] bg-white px-3 py-2 text-center font-bold text-[#1e293b] tabular-nums">
                       {row.level}
                     </td>
-                    <td className="border border-[#94a3b8] bg-white px-3 py-2 text-center font-bold text-[#1e293b] tabular-nums">
+                    <td className="border border-[#cbd5e1] bg-white px-3 py-2 text-center font-bold text-[#1e293b] tabular-nums">
                       {row.rangeNilai}
                     </td>
                   </tr>
@@ -290,17 +351,17 @@ export function RiskMatrixConfigModal({
           </div>
         </div>
 
-        {canEdit && (
+        {allowCellEdit && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <button
               type="button"
               onClick={handleReset}
               className="cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#475569] transition-colors hover:bg-[#f8fafc]"
             >
-              Reset ke Default (5×5)
+              Reset ke Standar (5×5)
             </button>
             <span className="text-[11.5px] text-[#64748b]">
-              Perubahan langsung diterapkan pada hasil Inherent &amp; Residual.
+              Perubahan langsung diterapkan pada perhitungan Inherent &amp; Residual Satker.
             </span>
           </div>
         )}

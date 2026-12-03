@@ -7,9 +7,10 @@ import { useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { AuditKinerjaPage } from './components/pages/AuditKinerjaPage';
 import { DashboardPPGPage } from './components/pages/DashboardPPGPage';
-import { MonevPPGPage } from './components/pages/MonevPPGPage';
+import { EvaluasiPPGPage } from './components/pages/EvaluasiPPGPage';
 import { PengawasanRegulerPage } from './components/pages/PengawasanRegulerPage';
 import { PenilaianRisikoPage } from './components/pages/PenilaianRisikoPage';
+import { PustakaRisikoPage } from './components/pages/PustakaRisikoPage';
 import {
   createDefaultRiskMatrix,
   DEFAULT_UPG2_SATKER_ID,
@@ -20,30 +21,32 @@ import {
   PAGE_META,
   UPG_TINGKAT_2_LIST,
 } from './data/ppgData';
+import { INITIAL_UNIFIED_RISK_LIBRARY } from './data/unifiedRiskLibrary';
 import {
-  AnnualEvalSatkerRecord,
   AuditKinerjaItem,
-  MonevSatkerRecord,
   PageId,
   PengawasanRegulerItem,
+  PpgSatkerEvalRecord,
   QuarterPeriod,
   RiskActivityMode,
   RiskAssessmentRecord,
   RiskMatrixConfig,
+  RiskVerificationStatus,
+  UnifiedRiskItem,
   UserRole,
 } from './types/upg';
 
-const STORAGE_KEY = 'wastitama_ppg_integrated_state_v2';
+const STORAGE_KEY = 'wastitama_ppg_integrated_state_v3';
 
 interface PersistedState {
   year: string;
   userRole: UserRole;
   activeSatkerId: string;
   activeUpg2Id: string;
+  riskLibrary: UnifiedRiskItem[];
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
-  monevRecords: Record<string, MonevSatkerRecord>;
-  annualRecords: Record<string, AnnualEvalSatkerRecord>;
+  ppgEvaluations: Record<string, PpgSatkerEvalRecord>;
   pengawasanReguler: PengawasanRegulerItem[];
   auditKinerja: AuditKinerjaItem[];
   riskActivityMode: RiskActivityMode;
@@ -55,31 +58,27 @@ const DEFAULT_SATKER_ID =
   MASTER_SATKER_LIST[0].uniqueId;
 
 function normalizeUserRole(raw: unknown): UserRole {
-  if (
-    raw === 'Evaluator (UPG Pusat)' ||
-    raw === 'UPG Pusat' ||
-    raw === 'PPG Pusat'
-  )
-    return 'Evaluator (UPG Pusat)';
+  if (raw === 'Evaluator (UPG Tingkat 2)') return 'Evaluator (UPG Tingkat 2)';
   if (
     raw === 'Evaluatan (satker)' ||
     raw === 'Satker' ||
     raw === 'Pemantau (Read-Only)'
-  )
+  ) {
     return 'Evaluatan (satker)';
-  return 'Evaluator (UPG Tingkat 2)';
+  }
+  return 'Evaluator (UPG Pusat)';
 }
 
 function loadInitialState(): PersistedState {
   const fallback: PersistedState = {
     year: '2026',
-    userRole: 'Evaluator (UPG Tingkat 2)',
+    userRole: 'Evaluator (UPG Pusat)',
     activeSatkerId: DEFAULT_SATKER_ID,
     activeUpg2Id: DEFAULT_UPG2_SATKER_ID,
+    riskLibrary: INITIAL_UNIFIED_RISK_LIBRARY,
     assessments: [],
     riskMatrix: createDefaultRiskMatrix(),
-    monevRecords: {},
-    annualRecords: {},
+    ppgEvaluations: {},
     pengawasanReguler: INITIAL_PENGAWASAN_REGULER,
     auditKinerja: INITIAL_AUDIT_KINERJA,
     riskActivityMode: 'Monitoring',
@@ -105,12 +104,15 @@ function loadInitialState(): PersistedState {
       userRole: normalizeUserRole(parsed.userRole),
       activeSatkerId: validSatkerId,
       activeUpg2Id: validUpg2Id,
+      riskLibrary:
+        Array.isArray(parsed.riskLibrary) && parsed.riskLibrary.length > 0
+          ? parsed.riskLibrary
+          : fallback.riskLibrary,
       assessments: Array.isArray(parsed.assessments) ? parsed.assessments : [],
       riskMatrix: parsed.riskMatrix?.grid?.['5-5']
         ? parsed.riskMatrix
         : fallback.riskMatrix,
-      monevRecords: parsed.monevRecords ?? {},
-      annualRecords: parsed.annualRecords ?? {},
+      ppgEvaluations: parsed.ppgEvaluations ?? {},
       pengawasanReguler: Array.isArray(parsed.pengawasanReguler)
         ? parsed.pengawasanReguler
         : fallback.pengawasanReguler,
@@ -118,10 +120,7 @@ function loadInitialState(): PersistedState {
         ? parsed.auditKinerja
         : fallback.auditKinerja,
       riskActivityMode:
-        parsed.riskActivityMode === 'Evaluasi' ||
-        (parsed.riskActivityMode as string) === 'Evaluasi Mandiri'
-          ? 'Evaluasi'
-          : 'Monitoring',
+        parsed.riskActivityMode === 'Evaluasi' ? 'Evaluasi' : 'Monitoring',
       riskMonitoringQuarter:
         parsed.riskMonitoringQuarter === 'Triwulan I' ||
         parsed.riskMonitoringQuarter === 'Triwulan II' ||
@@ -135,6 +134,12 @@ function loadInitialState(): PersistedState {
   }
 }
 
+function getDefaultPageForRole(role: UserRole): PageId {
+  if (role === 'Evaluatan (satker)') return 'ppg-risiko';
+  if (role === 'Evaluator (UPG Tingkat 2)') return 'ppg-dashboard';
+  return 'ppg-pustaka';
+}
+
 export default function App() {
   const [initial] = useState<PersistedState>(() => loadInitialState());
   const [userRole, setUserRole] = useState<UserRole>(initial.userRole);
@@ -144,20 +149,22 @@ export default function App() {
   const [activeUpg2Id, setActiveUpg2Id] = useState<string>(
     initial.activeUpg2Id
   );
-  const [activePage, setActivePage] = useState<PageId>('ppg-dashboard');
-  const [year, setYear] = useState<string>(initial.year);
+  const [activePage, setActivePage] = useState<PageId>(() =>
+    getDefaultPageForRole(initial.userRole)
+  );
+  const [year] = useState<string>(initial.year);
+  const [riskLibrary, setRiskLibrary] = useState<UnifiedRiskItem[]>(
+    initial.riskLibrary
+  );
   const [assessments, setAssessments] = useState<RiskAssessmentRecord[]>(
     initial.assessments
   );
   const [riskMatrix, setRiskMatrix] = useState<RiskMatrixConfig>(
     initial.riskMatrix
   );
-  const [monevRecords, setMonevRecords] = useState<
-    Record<string, MonevSatkerRecord>
-  >(initial.monevRecords);
-  const [annualRecords, setAnnualRecords] = useState<
-    Record<string, AnnualEvalSatkerRecord>
-  >(initial.annualRecords);
+  const [ppgEvaluations, setPpgEvaluations] = useState<
+    Record<string, PpgSatkerEvalRecord>
+  >(initial.ppgEvaluations);
   const [pengawasanReguler, setPengawasanReguler] = useState<
     PengawasanRegulerItem[]
   >(initial.pengawasanReguler);
@@ -170,11 +177,13 @@ export default function App() {
   const [riskMonitoringQuarter, setRiskMonitoringQuarter] =
     useState<QuarterPeriod>(initial.riskMonitoringQuarter);
 
-  // Pre-selected target when clicking Edit from Dashboard PPG
   const [riskEditTarget, setRiskEditTarget] = useState<{
     satkerUniqueId: string;
     riskCode?: string;
   } | null>(null);
+  const [evalTargetSatkerId, setEvalTargetSatkerId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     try {
@@ -183,10 +192,10 @@ export default function App() {
         userRole,
         activeSatkerId,
         activeUpg2Id,
+        riskLibrary,
         assessments,
         riskMatrix,
-        monevRecords,
-        annualRecords,
+        ppgEvaluations,
         pengawasanReguler,
         auditKinerja,
         riskActivityMode,
@@ -201,10 +210,10 @@ export default function App() {
     userRole,
     activeSatkerId,
     activeUpg2Id,
+    riskLibrary,
     assessments,
     riskMatrix,
-    monevRecords,
-    annualRecords,
+    ppgEvaluations,
     pengawasanReguler,
     auditKinerja,
     riskActivityMode,
@@ -221,15 +230,45 @@ export default function App() {
     ]);
   };
 
-  const handleSaveMonev = (record: MonevSatkerRecord) => {
-    setMonevRecords((prev) => ({
-      ...prev,
-      [record.key]: record,
-    }));
+  const handleUpdateRiskVerification = (
+    satkerUniqueId: string,
+    kodeRisiko: string,
+    status: RiskVerificationStatus,
+    note?: string
+  ) => {
+    setAssessments((prev) =>
+      prev.map((a) =>
+        a.satkerUniqueId === satkerUniqueId && a.kodeRisiko === kodeRisiko
+          ? {
+              ...a,
+              verificationStatus: status,
+              verificationNote: note ?? a.verificationNote,
+            }
+          : a
+      )
+    );
   };
 
-  const handleSaveAnnualRecord = (record: AnnualEvalSatkerRecord) => {
-    setAnnualRecords((prev) => ({
+  const handleBatchUpdateRiskVerification = (
+    satkerUniqueId: string,
+    updates: Record<string, { status: RiskVerificationStatus; note?: string }>
+  ) => {
+    setAssessments((prev) =>
+      prev.map((a) => {
+        if (a.satkerUniqueId !== satkerUniqueId) return a;
+        const patch = updates[a.kodeRisiko];
+        if (!patch) return a;
+        return {
+          ...a,
+          verificationStatus: patch.status,
+          verificationNote: patch.note ?? a.verificationNote,
+        };
+      })
+    );
+  };
+
+  const handleSavePpgEvaluation = (record: PpgSatkerEvalRecord) => {
+    setPpgEvaluations((prev) => ({
       ...prev,
       [record.key]: record,
     }));
@@ -248,21 +287,27 @@ export default function App() {
   };
 
   const canViewEvaluatorPages =
-    userRole === 'Evaluator (UPG Tingkat 2)' ||
-    userRole === 'Evaluator (UPG Pusat)';
-
-  const isEvaluatorPage = (page: PageId) => page === 'ppg-evaluasi';
+    userRole === 'Evaluator (UPG Pusat)' ||
+    userRole === 'Evaluator (UPG Tingkat 2)';
 
   const handleRoleChange = (nextRole: UserRole) => {
     setUserRole(nextRole);
-    if (nextRole === 'Evaluatan (satker)' && isEvaluatorPage(activePage)) {
-      setActivePage('ppg-dashboard');
-    }
+    setRiskEditTarget(null);
+    setEvalTargetSatkerId(null);
+    setActivePage(getDefaultPageForRole(nextRole));
   };
 
   const handleNavigate = (page: PageId) => {
-    if (!canViewEvaluatorPages && isEvaluatorPage(page)) {
-      setActivePage('ppg-dashboard');
+    if (!canViewEvaluatorPages && (page === 'ppg-pustaka' || page === 'ppg-evaluasi')) {
+      setActivePage('ppg-risiko');
+      return;
+    }
+    if (canViewEvaluatorPages && page === 'ppg-laporan') {
+      setActivePage('ppg-evaluasi');
+      return;
+    }
+    if (canViewEvaluatorPages && page === 'ppg-risiko') {
+      setActivePage(userRole === 'Evaluator (UPG Pusat)' ? 'ppg-pustaka' : 'ppg-dashboard');
       return;
     }
     if (page !== 'ppg-risiko') {
@@ -275,11 +320,19 @@ export default function App() {
     satkerUniqueId: string,
     riskCode?: string
   ) => {
+    if (canViewEvaluatorPages) {
+      setEvalTargetSatkerId(satkerUniqueId);
+      setActivePage('ppg-evaluasi');
+      return;
+    }
     setRiskEditTarget({ satkerUniqueId, riskCode });
     setActivePage('ppg-risiko');
   };
 
   const handleOpenNewRiskForm = () => {
+    if (canViewEvaluatorPages) {
+      return;
+    }
     setRiskEditTarget(
       userRole === 'Evaluatan (satker)'
         ? { satkerUniqueId: activeSatkerId }
@@ -288,16 +341,34 @@ export default function App() {
     setActivePage('ppg-risiko');
   };
 
-  const effectivePage: PageId =
-    !canViewEvaluatorPages && isEvaluatorPage(activePage)
-      ? 'ppg-dashboard'
-      : activePage;
+  const handleEvaluateSatker = (satkerUniqueId: string) => {
+    setEvalTargetSatkerId(satkerUniqueId);
+    setActivePage(canViewEvaluatorPages ? 'ppg-evaluasi' : 'ppg-laporan');
+  };
+
+  const effectivePage: PageId = (() => {
+    if (
+      !canViewEvaluatorPages &&
+      (activePage === 'ppg-pustaka' || activePage === 'ppg-evaluasi')
+    ) {
+      return 'ppg-risiko';
+    }
+    if (canViewEvaluatorPages && activePage === 'ppg-laporan') {
+      return 'ppg-evaluasi';
+    }
+    if (canViewEvaluatorPages && activePage === 'ppg-risiko') {
+      return userRole === 'Evaluator (UPG Pusat)' ? 'ppg-pustaka' : 'ppg-dashboard';
+    }
+    return activePage;
+  })();
 
   const meta = PAGE_META[effectivePage];
   const isPpgPage =
+    effectivePage === 'ppg-pustaka' ||
     effectivePage === 'ppg-risiko' ||
     effectivePage === 'ppg-dashboard' ||
-    effectivePage === 'ppg-evaluasi';
+    effectivePage === 'ppg-evaluasi' ||
+    effectivePage === 'ppg-laporan';
 
   const activeSatkerObj =
     MASTER_SATKER_LIST.find((s) => s.uniqueId === activeSatkerId) ??
@@ -310,13 +381,13 @@ export default function App() {
     userRole === 'Evaluator (UPG Tingkat 2)'
       ? 'T2'
       : userRole === 'Evaluator (UPG Pusat)'
-        ? 'U'
-        : 'S';
+        ? 'UP'
+        : 'SK';
   const roleSubtitle =
     userRole === 'Evaluator (UPG Tingkat 2)'
       ? activeUpg2Obj.namaSatker
       : userRole === 'Evaluator (UPG Pusat)'
-        ? 'UPG Tingkat 1 / Evaluator Pusat'
+        ? 'Badan Pengawasan MA RI'
         : activeSatkerObj.namaSatker;
 
   return (
@@ -329,15 +400,17 @@ export default function App() {
 
       <main className="min-w-0 flex-1">
         {/* Topbar */}
-        <header className="flex min-h-[68px] flex-wrap items-center justify-between gap-4 border-b border-[#dce5f0] bg-white px-7 py-2.5 max-md:px-4">
+        <header className="flex min-h-[68px] flex-wrap items-center justify-between gap-4 border-b border-[#dce5f0] bg-white px-7 py-2.5 max-md:px-4 no-print">
           <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
             <span>Wastitama</span>
-            <span aria-hidden="true" className="text-[#94a3b8]">/</span>
+            <span aria-hidden="true" className="text-[#94a3b8]">
+              /
+            </span>
             <b className="font-semibold text-[#0f294a]">{meta.crumb}</b>
           </div>
 
           <div className="flex flex-wrap items-center gap-3.5">
-            {/* Hak Akses Switcher */}
+            {/* Role Switcher */}
             <label className="flex items-center gap-2 text-[12px] font-semibold text-[#475569]">
               <span>Peran:</span>
               <select
@@ -346,11 +419,11 @@ export default function App() {
                 aria-label="Pilih peran akses pengguna"
                 className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
               >
-                <option value="Evaluator (UPG Tingkat 2)">
-                  Evaluator (UPG Tingkat 2)
-                </option>
                 <option value="Evaluator (UPG Pusat)">
                   Evaluator (UPG Pusat)
+                </option>
+                <option value="Evaluator (UPG Tingkat 2)">
+                  Evaluator (UPG Tingkat 2)
                 </option>
                 <option value="Evaluatan (satker)">Evaluatan (satker)</option>
               </select>
@@ -364,6 +437,7 @@ export default function App() {
                   onChange={(e) => {
                     setActiveUpg2Id(e.target.value);
                     setRiskEditTarget(null);
+                    setEvalTargetSatkerId(null);
                   }}
                   aria-label="Pilih wilayah UPG Tingkat 2"
                   className="max-w-[230px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
@@ -403,7 +477,7 @@ export default function App() {
             )}
 
             <div className="flex items-center gap-2.5 border-l border-[#e2e8f0] pl-3.5 max-sm:border-l-0 max-sm:pl-0">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f1fc] text-[13px] font-extrabold text-[#1762b5] ring-1 ring-[#cfe0f5]">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f1fc] text-[12.5px] font-extrabold text-[#0B2E59] ring-1 ring-[#cfe0f5]">
                 {roleBadgeInitial}
               </div>
               <div className="leading-tight">
@@ -420,38 +494,32 @@ export default function App() {
 
         {/* Content */}
         <div className="mx-auto max-w-[1600px] px-7 py-6 max-md:p-4">
-          {/* Pagehead Banner untuk Modul PPG */}
-          {isPpgPage &&
-            !(
-              isEvaluatorPage(effectivePage) &&
-              userRole === 'Evaluator (UPG Tingkat 2)'
-            ) && (
-              <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#0c4a8c] via-[#1257a4] to-[#1762b5] px-5 py-4 text-white shadow-[0_6px_18px_rgba(12,74,140,0.16)]">
-                <div>
-                  <h1 className="m-0 text-[20px] font-bold tracking-tight leading-snug text-white">
-                    {meta.title}
-                  </h1>
-                  <span className="mt-0.5 block text-[12.5px] text-[#dcecff]">
-                    {meta.subtitle}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {effectivePage === 'ppg-dashboard' && canViewEvaluatorPages && (
-                    <span className="rounded-lg border border-white/30 bg-white/20 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
-                      {riskActivityMode === 'Monitoring'
-                        ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
-                        : 'SEDANG EVALUASI'}
-                    </span>
-                  )}
-                  <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap backdrop-blur-xs">
-                    TAHUN PELAKSANAAN {year}
-                  </span>
-                </div>
+          {isPpgPage && (
+            <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#0B2E59] via-[#124a8a] to-[#1762b5] px-5 py-4 text-white">
+              <div>
+                <h1 className="m-0 text-[20px] font-bold tracking-tight leading-snug text-white">
+                  {meta.title}
+                </h1>
+                <span className="mt-0.5 block text-[12.5px] text-[#dcecff]">
+                  {meta.subtitle}
+                </span>
               </div>
-            )}
 
-          {/* Active Page */}
+              <div className="flex flex-wrap items-center gap-2">
+                {effectivePage === 'ppg-dashboard' && canViewEvaluatorPages && (
+                  <span className="rounded-lg border border-white/30 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap">
+                    {riskActivityMode === 'Monitoring'
+                      ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
+                      : 'SEDANG EVALUASI'}
+                  </span>
+                )}
+                <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap">
+                  TAHUN PELAKSANAAN {year}
+                </span>
+              </div>
+            </div>
+          )}
+
           {effectivePage === 'pengawasan-reguler' && (
             <PengawasanRegulerPage
               items={pengawasanReguler}
@@ -468,12 +536,23 @@ export default function App() {
             />
           )}
 
+          {effectivePage === 'ppg-pustaka' && (
+            <PustakaRisikoPage
+              userRole={userRole}
+              riskLibrary={riskLibrary}
+              riskMatrix={riskMatrix}
+              onUpdateRiskLibrary={setRiskLibrary}
+              onSaveRiskMatrix={setRiskMatrix}
+            />
+          )}
+
           {effectivePage === 'ppg-risiko' && (
             <PenilaianRisikoPage
               year={year}
               userRole={userRole}
               activeSatkerId={activeSatkerId}
               activeUpg2Id={activeUpg2Id}
+              riskLibrary={riskLibrary}
               assessments={assessments}
               riskMatrix={riskMatrix}
               initialSatkerUniqueId={riskEditTarget?.satkerUniqueId}
@@ -490,27 +569,38 @@ export default function App() {
               userRole={userRole}
               activeSatkerId={activeSatkerId}
               activeUpg2Id={activeUpg2Id}
+              riskLibraryLength={riskLibrary.filter((r) => r.isActive).length}
               assessments={assessments}
               riskMatrix={riskMatrix}
+              ppgEvaluations={ppgEvaluations}
               riskActivityMode={riskActivityMode}
               riskMonitoringQuarter={riskMonitoringQuarter}
               onChangeRiskActivityMode={setRiskActivityMode}
               onChangeRiskMonitoringQuarter={setRiskMonitoringQuarter}
               onOpenRiskFormForSatker={handleOpenRiskFormForSatker}
               onOpenNewRiskForm={handleOpenNewRiskForm}
+              onEvaluateSatker={
+                canViewEvaluatorPages ? handleEvaluateSatker : undefined
+              }
             />
           )}
 
-          {effectivePage === 'ppg-evaluasi' && (
-            <MonevPPGPage
+          {(effectivePage === 'ppg-evaluasi' ||
+            effectivePage === 'ppg-laporan') && (
+            <EvaluasiPPGPage
               year={year}
-              onYearChange={setYear}
               userRole={userRole}
+              mode={effectivePage === 'ppg-laporan' ? 'laporan' : 'evaluasi'}
+              activeSatkerId={activeSatkerId}
               activeUpg2Id={activeUpg2Id}
-              monevRecords={monevRecords}
-              annualRecords={annualRecords}
-              onSaveMonev={handleSaveMonev}
-              onSaveAnnualRecord={handleSaveAnnualRecord}
+              initialEvalSatkerId={evalTargetSatkerId}
+              assessments={assessments}
+              riskMatrix={riskMatrix}
+              ppgEvaluations={ppgEvaluations}
+              onUpdateRiskVerification={handleUpdateRiskVerification}
+              onBatchUpdateRiskVerification={handleBatchUpdateRiskVerification}
+              onSavePpgEvaluation={handleSavePpgEvaluation}
+              onOpenRiskFormForSatker={handleOpenRiskFormForSatker}
             />
           )}
         </div>

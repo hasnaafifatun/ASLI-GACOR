@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Eye,
   FileCheck2,
+  FileSpreadsheet,
   Percent,
   PlusCircle,
   ShieldAlert,
@@ -23,12 +24,13 @@ import {
   isRiskAssessmentComplete,
   MASTER_SATKER_LIST,
   MIN_REQUIRED_RISKS,
-  RISK_CONTROL_LIBRARY,
   UPG_LEVELS,
   UPG_TINGKAT_2_LIST,
 } from '../../data/ppgData';
+import { computePpgScoreSummary } from '../../data/unifiedRiskLibrary';
 import {
   MasterSatker,
+  PpgSatkerEvalRecord,
   QuarterPeriod,
   RiskActivityMode,
   RiskAssessmentRecord,
@@ -36,6 +38,11 @@ import {
   UpgLevel,
   UserRole,
 } from '../../types/upg';
+import {
+  deriveSatkerMonitoringStatus,
+  exportGolKpkDashboardExcel,
+  normalizeExternalUrl,
+} from '../../utils/golKpkExcelExport';
 import { Modal } from '../Modal';
 import { PieChartCard } from '../PieChartCard';
 import { getCategoryBadgeClass } from '../RiskMatrixConfigModal';
@@ -52,14 +59,17 @@ interface DashboardPPGPageProps {
   userRole: UserRole;
   activeSatkerId?: string;
   activeUpg2Id?: string;
+  riskLibraryLength?: number;
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
+  ppgEvaluations?: Record<string, PpgSatkerEvalRecord>;
   riskActivityMode: RiskActivityMode;
   riskMonitoringQuarter: QuarterPeriod;
   onChangeRiskActivityMode: (mode: RiskActivityMode) => void;
   onChangeRiskMonitoringQuarter: (quarter: QuarterPeriod) => void;
   onOpenRiskFormForSatker: (satkerUniqueId: string, riskCode?: string) => void;
-  onOpenNewRiskForm: () => void;
+  onOpenNewRiskForm?: () => void;
+  onEvaluateSatker?: (satkerUniqueId: string) => void;
 }
 
 export function DashboardPPGPage({
@@ -67,23 +77,28 @@ export function DashboardPPGPage({
   userRole,
   activeSatkerId,
   activeUpg2Id,
+  riskLibraryLength = 58,
   assessments,
   riskMatrix,
+  ppgEvaluations = {},
   riskActivityMode,
   riskMonitoringQuarter,
   onChangeRiskActivityMode,
   onChangeRiskMonitoringQuarter,
   onOpenRiskFormForSatker,
   onOpenNewRiskForm,
+  onEvaluateSatker,
 }: DashboardPPGPageProps) {
+  void onOpenNewRiskForm;
   const isSatkerRole = userRole === 'Evaluatan (satker)';
-  const canEdit = true;
+  const canEdit = false;
 
   const [upgFilter, setUpgFilter] = useState<string>('ALL');
   const [upg2Filter, setUpg2Filter] = useState<string>('ALL');
   const [satkerSearch, setSatkerSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [detailSatker, setDetailSatker] = useState<MasterSatker | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   if (isSatkerRole) {
     const ownSatker =
@@ -235,7 +250,7 @@ export function DashboardPPGPage({
                     {totalRisks}
                   </div>
                   <div className="mt-0.5 text-[11.5px] text-[#64748b]">
-                    dari {RISK_CONTROL_LIBRARY.length} risiko pustaka
+                    dari {riskLibraryLength} risiko pustaka
                   </div>
                 </div>
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2fc] text-[#1762b5]">
@@ -670,7 +685,7 @@ export function DashboardPPGPage({
     scopedSatkerIds.has(a.satkerUniqueId)
   );
 
-  // Derive per-satker actual risk assessment statistics
+  // Derive per-satker actual risk assessment statistics + evaluation status
   const satkerRows = scopedSatkers.map((satker) => {
     const satkerAssessments = scopedAssessments.filter(
       (a) => a.satkerUniqueId === satker.uniqueId
@@ -681,14 +696,38 @@ export function DashboardPPGPage({
     const statusPenilaian: 'SELESAI' | 'BELUM SELESAI' = allComplete
       ? 'SELESAI'
       : 'BELUM SELESAI';
+    const evalRecord = ppgEvaluations[`${year}::${satker.uniqueId}`];
+    const skorPpg = computePpgScoreSummary(evalRecord?.entries).earnedScore;
+    const statusMonitoring = deriveSatkerMonitoringStatus(
+      evalRecord,
+      satkerAssessments
+    );
 
     return {
       satker,
       assessments: satkerAssessments,
       jumlahRisiko: satkerAssessments.length,
       statusPenilaian,
+      skorPpg,
+      statusMonitoring,
     };
   });
+
+  const handleExportGolKpk = () => {
+    setExportError(null);
+    const ok = exportGolKpkDashboardExcel({
+      year,
+      satkers: scopedSatkers,
+      assessments: scopedAssessments,
+      riskMatrix,
+      ppgEvaluations,
+    });
+    if (!ok) {
+      setExportError(
+        'Library SheetJS belum siap dimuat dari CDN. Pastikan koneksi internet aktif lalu muat ulang halaman.'
+      );
+    }
+  };
 
   // 9 Summary Metrics (actual from saved assessments within scope)
   const totalSatker = scopedSatkers.length;
@@ -891,17 +930,22 @@ export function DashboardPPGPage({
                 : 'Ringkasan dan status aktual berdasarkan data yang disimpan dari formulir Penilaian Risiko Gratifikasi (termasuk pemetaan wilayah UPG Tingkat 2).'}
             </p>
           </div>
-          {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenNewRiskForm}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 py-2 text-[13px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f] whitespace-nowrap"
+              onClick={handleExportGolKpk}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#157347] bg-[#198754] px-4 py-2 text-[12.5px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#157347] whitespace-nowrap"
             >
-              <PlusCircle className="h-4 w-4" />
-              <span>Isi Penilaian Risiko</span>
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>Ekspor Excel (Format GOL KPK)</span>
             </button>
-          )}
+          </div>
         </div>
+        {exportError && (
+          <div className="mb-4 rounded-lg border border-[#f5c2c7] bg-[#fde8e8] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#9b1c24]">
+            {exportError}
+          </div>
+        )}
 
         {/* Row 1: 4 Summary Cards */}
         <div className="mb-4 grid grid-cols-4 gap-3.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
@@ -1111,6 +1155,7 @@ export function DashboardPPGPage({
                   'Wilayah / Induk UPG Tk. 2',
                   'Jumlah Risiko',
                   'Status Penilaian',
+                  'Skor & Status Monitoring',
                   'Aksi',
                 ].map((h) => (
                   <th
@@ -1126,7 +1171,7 @@ export function DashboardPPGPage({
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-4 py-10 text-center text-[13px] text-[#64748b]"
                   >
                     Tidak ada satker yang sesuai filter.
@@ -1139,6 +1184,14 @@ export function DashboardPPGPage({
                     row.satker.upgLevel === 'UPG Tingkat 2'
                       ? getChildSatkersByUpg2(row.satker.uniqueId).length
                       : 0;
+                  const monitoringBadgeClass =
+                    row.statusMonitoring === 'Selesai Monitoring'
+                      ? 'border-[#b7e2cb] bg-[#e3f5eb] text-[#137a45]'
+                      : row.statusMonitoring === 'Perlu Perbaikan'
+                        ? 'border-[#f5c2c7] bg-[#fde8e8] text-[#b4232c]'
+                        : row.statusMonitoring === 'Dalam Proses Evaluasi'
+                          ? 'border-[#c2dcf7] bg-[#e8f2fc] text-[#1762b5]'
+                          : 'border-[#cbd5e1] bg-[#f1f5f9] text-[#475569]';
                   return (
                     <tr
                       key={row.satker.uniqueId}
@@ -1181,11 +1234,24 @@ export function DashboardPPGPage({
                         )}
                       </td>
                       <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[13px] font-semibold text-[#0f294a] tabular-nums">
-                        {row.jumlahRisiko}
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-num">{row.jumlahRisiko}</span>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                              row.jumlahRisiko >= MIN_REQUIRED_RISKS
+                                ? 'border-[#b7e2cb] bg-[#e3f5eb] text-[#137a45]'
+                                : 'border-[#f5c2c7] bg-[#fde8e8] text-[#b4232c]'
+                            }`}
+                          >
+                            {row.jumlahRisiko >= MIN_REQUIRED_RISKS
+                              ? '≥ 10 Risiko'
+                              : '< 10 Risiko'}
+                          </span>
+                        </div>
                       </td>
                       <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
                         <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          className={`inline-block rounded-md px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
                             row.statusPenilaian === 'SELESAI'
                               ? 'bg-[#e3f5eb] text-[#137a45]'
                               : 'bg-[#fff2d8] text-[#9a6500]'
@@ -1195,7 +1261,19 @@ export function DashboardPPGPage({
                         </span>
                       </td>
                       <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="font-mono-num text-[12.5px] font-extrabold text-[#0f294a]">
+                            {row.skorPpg.toFixed(2)}%
+                          </span>
+                          <span
+                            className={`inline-block rounded-md border px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${monitoringBadgeClass}`}
+                          >
+                            {row.statusMonitoring}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="border-b border-[#edf2f7] px-3.5 py-3 text-[12px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setDetailSatker(row.satker)}
@@ -1204,6 +1282,16 @@ export function DashboardPPGPage({
                             <Eye className="h-3.5 w-3.5" />
                             <span>Detail</span>
                           </button>
+                          {onEvaluateSatker && (
+                            <button
+                              type="button"
+                              onClick={() => onEvaluateSatker(row.satker.uniqueId)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#198754] bg-[#198754] px-2.5 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-[#157347] whitespace-nowrap"
+                            >
+                              <ClipboardCheck className="h-3.5 w-3.5" />
+                              <span>Evaluasi Satker</span>
+                            </button>
+                          )}
                           {canEdit && (
                             <button
                               type="button"
@@ -1227,7 +1315,7 @@ export function DashboardPPGPage({
         </div>
       </div>
 
-      {/* Modal Detail Penilaian Satker */}
+      {/* Modal Detail Penilaian Satker (Read-Only untuk Evaluator) */}
       <Modal
         open={visibleDetailSatker !== null}
         title={
@@ -1243,7 +1331,7 @@ export function DashboardPPGPage({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce5f0] bg-[#f7faff] p-3.5">
               <div>
                 <div className="text-[11px] font-bold uppercase text-[#52647a]">
-                  Identitas Satker
+                  Identitas Satker (Mode Baca Saja)
                 </div>
                 <div className="font-bold text-[#0f294a]">
                   {visibleDetailSatker.upgLevel} — {visibleDetailSatker.namaSatker}
@@ -1258,17 +1346,18 @@ export function DashboardPPGPage({
                   ) : null;
                 })()}
               </div>
-              {canEdit && (
+              {onEvaluateSatker && (
                 <button
                   type="button"
                   onClick={() => {
                     const id = visibleDetailSatker.uniqueId;
                     setDetailSatker(null);
-                    onOpenRiskFormForSatker(id);
+                    onEvaluateSatker(id);
                   }}
-                  className="cursor-pointer rounded-lg border border-[#1762b5] bg-[#1762b5] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0d559f]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#198754] bg-[#198754] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#157347]"
                 >
-                  Edit / Tambah Penilaian
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <span>Buka Lembar Evaluasi Satker</span>
                 </button>
               )}
             </div>
@@ -1337,17 +1426,28 @@ export function DashboardPPGPage({
                             <div className="mt-1 text-[#475569]">
                               Catatan: {c.catatanKlaim || '—'}
                             </div>
-                            {c.buktiKlaim && (
-                              <a
-                                href={c.buktiKlaim}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-1 inline-flex items-center gap-1 text-[#087eaa] underline"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                <span className="break-all">{c.buktiKlaim}</span>
-                              </a>
-                            )}
+                            {(() => {
+                              const safeHref = normalizeExternalUrl(c.buktiKlaim);
+                              if (!c.buktiKlaim) return null;
+                              if (safeHref) {
+                                return (
+                                  <a
+                                    href={safeHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-1 inline-flex items-center gap-1 text-[#087eaa] underline"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    <span className="break-all">{c.buktiKlaim}</span>
+                                  </a>
+                                );
+                              }
+                              return (
+                                <div className="mt-1 text-[11.5px] text-[#334155]">
+                                  Bukti: {c.buktiKlaim}
+                                </div>
+                              );
+                            })()}
                           </div>
                         ))}
                       </div>

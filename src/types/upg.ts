@@ -1,9 +1,11 @@
 export type PageId =
   | 'pengawasan-reguler'
   | 'audit-kinerja'
+  | 'ppg-pustaka'
   | 'ppg-risiko'
   | 'ppg-dashboard'
-  | 'ppg-evaluasi';
+  | 'ppg-evaluasi'
+  | 'ppg-laporan';
 
 export type UserRole =
   | 'Evaluator (UPG Tingkat 2)'
@@ -11,6 +13,30 @@ export type UserRole =
   | 'Evaluatan (satker)';
 
 export type UpgLevel = 'UPG Tingkat 1' | 'UPG Tingkat 2' | 'UPG Tingkat 3';
+
+export type ProsesBisnisCategory =
+  | 'Administrasi Umum'
+  | 'Administrasi Perkara'
+  | 'Manajemen Peradilan'
+  | 'Pengawasan';
+
+export interface NonMandatoryControlOption {
+  nama: string;
+  buktiDukung: string;
+}
+
+export interface UnifiedRiskItem {
+  kodeRisiko: string; // e.g. 'R.01' .. 'R.58'
+  prosesBisnis: ProsesBisnisCategory;
+  subproses: string;
+  lingkupSatker: string; // e.g. 'Semua Satker', 'Pidana/Militer', 'TUN', 'Niaga'
+  peristiwaRisiko: string;
+  deskripsi: string;
+  penyebabUtama: string;
+  dampakPotensial: string;
+  nonMandatoryControls: NonMandatoryControlOption[]; // 3 specific options
+  isActive: boolean;
+}
 
 export interface MasterSatker {
   uniqueId: string; // e.g. "UPG Tingkat 1::1"
@@ -47,12 +73,22 @@ export type QuarterPeriod =
 export type RiskActivityMode = 'Monitoring' | 'Evaluasi';
 
 export interface ControlAssessmentEntry {
+  controlCode?: string;
   controlName: string;
+  weight?: number;
   klaimEfektivitas: ControlEffectivenessClaim;
   buktiKlaim: string;
   catatanKlaim: string;
   tahun: string;
   periode: QuarterPeriod;
+}
+
+export interface NonMandatorySelectionEntry {
+  nama: string;
+  buktiDukung: string;
+  checked: boolean;
+  tautanBukti: string;
+  catatan?: string;
 }
 
 export type RiskLevelCategory =
@@ -68,8 +104,12 @@ export type RiskMatrixGrid = Record<string, RiskLevelCategory>;
 export interface RiskMatrixConfig {
   updatedAt: string;
   note: string;
+  isLocked?: boolean;
+  minRequiredRisks?: number;
   grid: RiskMatrixGrid; // key: `${prob}-${impact}`
 }
+
+export type RiskVerificationStatus = 'Belum Dinilai' | 'Acc' | 'Ditolak';
 
 export interface RiskAssessmentRecord {
   id: string; // `${satkerUniqueId}::${kodeRisiko}`
@@ -79,11 +119,40 @@ export interface RiskAssessmentRecord {
   namaSatker: string;
   kodeRisiko: string;
   pernyataanRisiko: string;
-  controls: ControlAssessmentEntry[];
+  slotNumber?: number; // 1-based sequential order
+  controls: ControlAssessmentEntry[]; // Mandatory controls allocated by slot
+  nonMandatoryControls?: NonMandatorySelectionEntry[]; // 3 optional specific controls
   inherentProb: number | '';
   inherentImpact: number | '';
   residualProb: number | '';
   residualImpact: number | '';
+  verificationStatus?: RiskVerificationStatus;
+  verificationNote?: string;
+  updatedAt: string;
+}
+
+export type PpgCriteriaVerificationStatus = 'Belum Dinilai' | 'Acc' | 'Ditolak';
+
+export type PpgMonitoringStatus =
+  | 'Belum Dievaluasi'
+  | 'Dalam Proses Evaluasi'
+  | 'Perlu Perbaikan'
+  | 'Selesai Monitoring';
+
+export interface PpgCriteriaEvalEntry {
+  code: string;
+  status: PpgCriteriaVerificationStatus;
+  evidence: string;
+  note: string;
+}
+
+export interface PpgSatkerEvalRecord {
+  key: string; // `${year}::${satkerUniqueId}`
+  year: string;
+  satkerUniqueId: string;
+  entries: Record<string, PpgCriteriaEvalEntry>;
+  monitoringStatus?: PpgMonitoringStatus;
+  submittedAt?: string;
   updatedAt: string;
 }
 
@@ -199,4 +268,3 @@ export interface KupangWilayahSatker {
   defaultProgress: number;
   defaultStatus: KupangSatkerStatus;
 }
-

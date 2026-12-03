@@ -34,20 +34,34 @@ export const PAGE_META: Record<
     crumb: 'Audit Kinerja',
     subtitle: 'Audit Kinerja Badan Pengawasan Mahkamah Agung RI',
   },
+  'ppg-pustaka': {
+    title: 'Pustaka & Pengaturan Risiko',
+    crumb: 'PPG / Pustaka & Pengaturan Risiko',
+    subtitle:
+      'Pengelolaan Bank Data Risiko Gratifikasi, Matriks 5×5, dan Strategi Kontrol',
+  },
   'ppg-risiko': {
     title: 'Penilaian Risiko Gratifikasi',
     crumb: 'PPG / Penilaian Risiko Gratifikasi',
-    subtitle: 'Program Pengendalian Gratifikasi (PPG)',
+    subtitle:
+      'Formulir Penilaian Risiko Inherent, Kontrol Berjalan Otomatis, dan Risiko Residual',
   },
   'ppg-dashboard': {
     title: 'Dashboard PPG',
     crumb: 'PPG / Dashboard PPG',
-    subtitle: 'Monitoring Penilaian Risiko & Evaluasi Tahunan PPG',
+    subtitle: 'Monitoring Kepatuhan Satker (Min. 10 Risiko) & Evaluasi PPG',
   },
   'ppg-evaluasi': {
     title: 'Evaluasi PPG',
     crumb: 'PPG / Evaluasi PPG',
-    subtitle: 'Evaluasi Tahunan Program Pengendalian Gratifikasi',
+    subtitle:
+      'Verifikasi Risiko Pilihan Satker & Kalkulator Nilai Perolehan PPG (1.1 – 7.2)',
+  },
+  'ppg-laporan': {
+    title: 'Laporan Hasil PPG',
+    crumb: 'PPG / Laporan Hasil PPG',
+    subtitle:
+      'Ringkasan Capaian & Hasil Verifikasi Program Pengendalian Gratifikasi Satker',
   },
 };
 
@@ -1064,45 +1078,39 @@ export const RISK_STATUS_TABLE: {
 }[] = [
   {
     category: 'Ekstrim/Sangat Tinggi',
-    deskripsi: 'EKSTRIM/SANGAT TINGGI',
-    level: 5,
-    rangeNilai: '15 S/D 25',
+    deskripsi: 'EKSTREM',
+    level: 4,
+    rangeNilai: '16 S/D 25',
   },
   {
     category: 'Tinggi',
     deskripsi: 'TINGGI',
-    level: 4,
-    rangeNilai: '10 S/D 12',
+    level: 3,
+    rangeNilai: '10 S/D 15',
   },
   {
     category: 'Moderat',
     deskripsi: 'MODERAT',
-    level: 3,
+    level: 2,
     rangeNilai: '5 S/D 9',
   },
   {
     category: 'Rendah',
     deskripsi: 'RENDAH',
-    level: 2,
-    rangeNilai: '3 S/D 4',
-  },
-  {
-    category: 'Sangat Rendah',
-    deskripsi: 'SANGAT RENDAH',
     level: 1,
-    rangeNilai: '1 S/D 2',
+    rangeNilai: '1 S/D 4',
   },
 ];
 
 export function createDefaultRiskMatrix(): RiskMatrixConfig {
   const grid: RiskMatrixGrid = {
-    // Matriks Analisis Risiko 5x5 (Skala Kemungkinan x Dampak)
-    '1-1': 'Sangat Rendah', // 1
-    '1-2': 'Sangat Rendah', // 2
+    // Matriks Analisis Risiko 5x5: Rendah (1-4), Moderat (5-9), Tinggi (10-15), Ekstrem (16-25)
+    '1-1': 'Rendah', // 1
+    '1-2': 'Rendah', // 2
     '1-3': 'Rendah', // 3
     '1-4': 'Rendah', // 4
     '1-5': 'Moderat', // 5
-    '2-1': 'Sangat Rendah', // 2
+    '2-1': 'Rendah', // 2
     '2-2': 'Rendah', // 4
     '2-3': 'Moderat', // 6
     '2-4': 'Moderat', // 8
@@ -1111,7 +1119,7 @@ export function createDefaultRiskMatrix(): RiskMatrixConfig {
     '3-2': 'Moderat', // 6
     '3-3': 'Moderat', // 9
     '3-4': 'Tinggi', // 12
-    '3-5': 'Ekstrim/Sangat Tinggi', // 15
+    '3-5': 'Tinggi', // 15
     '4-1': 'Rendah', // 4
     '4-2': 'Moderat', // 8
     '4-3': 'Tinggi', // 12
@@ -1119,13 +1127,15 @@ export function createDefaultRiskMatrix(): RiskMatrixConfig {
     '4-5': 'Ekstrim/Sangat Tinggi', // 20
     '5-1': 'Moderat', // 5
     '5-2': 'Tinggi', // 10
-    '5-3': 'Ekstrim/Sangat Tinggi', // 15
+    '5-3': 'Tinggi', // 15
     '5-4': 'Ekstrim/Sangat Tinggi', // 20
     '5-5': 'Ekstrim/Sangat Tinggi', // 25
   };
   return {
     updatedAt: '',
-    note: 'Matriks Analisis Risiko 5x5 sesuai ketentuan yang berlaku.',
+    note: 'Matriks Analisis Risiko 5×5 (Rendah 1–4, Moderat 5–9, Tinggi 10–15, Ekstrem 16–25) sesuai ketentuan UPG Pusat.',
+    isLocked: true,
+    minRequiredRisks: 10,
     grid,
   };
 }
@@ -1136,7 +1146,13 @@ export function getMatrixRiskCategory(
   impact: number | ''
 ): RiskLevelCategory | null {
   if (prob === '' || impact === '') return null;
-  return matrix.grid[`${prob}-${impact}`] ?? 'Moderat';
+  const fromGrid = matrix.grid[`${prob}-${impact}`];
+  if (fromGrid) return fromGrid;
+  const score = Number(prob) * Number(impact);
+  if (score <= 4) return 'Rendah';
+  if (score <= 9) return 'Moderat';
+  if (score <= 15) return 'Tinggi';
+  return 'Ekstrim/Sangat Tinggi';
 }
 
 export function isValidHttpsUrl(value: string): boolean {
@@ -1159,10 +1175,7 @@ export function isRiskAssessmentComplete(record: RiskAssessmentRecord): boolean 
   return record.controls.every(
     (ctrl) =>
       ctrl.klaimEfektivitas !== 'Belum Dinilai' &&
-      isValidHttpsUrl(ctrl.buktiKlaim) &&
-      ctrl.catatanKlaim.trim().length > 0 &&
-      ctrl.tahun.trim().length > 0 &&
-      ctrl.periode.trim().length > 0
+      ctrl.buktiKlaim.trim().length >= 3
   );
 }
 
