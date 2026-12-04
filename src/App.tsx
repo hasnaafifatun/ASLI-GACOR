@@ -587,7 +587,7 @@ export default function App() {
 
         {/* Content */}
         <div className="mx-auto max-w-[1600px] px-7 py-6 max-md:p-4">
-          {isPpgPage && (
+          {isPpgPage && effectivePage !== 'ppg-dashboard' && (
             <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#0B2E59] via-[#124a8a] to-[#1762b5] px-5 py-4 text-white">
               <div>
                 <h1 className="m-0 text-[20px] font-bold tracking-tight leading-snug text-white">
@@ -599,13 +599,6 @@ export default function App() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {effectivePage === 'ppg-dashboard' && canViewEvaluatorPages && (
-                  <span className="rounded-lg border border-white/30 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap">
-                    {riskActivityMode === 'Monitoring'
-                      ? `SEDANG MONITORING · ${riskMonitoringQuarter.toUpperCase()}`
-                      : 'SEDANG EVALUASI'}
-                  </span>
-                )}
                 <span className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold tracking-wide text-white whitespace-nowrap">
                   TAHUN PELAKSANAAN {year}
                 </span>
@@ -662,6 +655,7 @@ export default function App() {
               userRole={userRole}
               activeSatkerId={activeSatkerId}
               activeUpg2Id={activeUpg2Id}
+              riskLibrary={riskLibrary}
               riskLibraryLength={riskLibrary.filter((r) => r.isActive).length}
               assessments={assessments}
               riskMatrix={riskMatrix}

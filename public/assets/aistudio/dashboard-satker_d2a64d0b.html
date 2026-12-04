@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102b4e">
+<title>Dashboard PPG — Ruang Risiko</title>
+<style>
+:root{color-scheme:light;--navy:#102b4e;--ink:#15324b;--muted:#536c7d;--teal:#94e3d8;--soft:#eef6f6;--line:#d8e6e9;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}body{margin:0;background:#dbebec;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}a{color:inherit}button,input{font:inherit}button,a{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #db754b;outline-offset:4px}
+.shell{width:min(1440px,calc(100% - 56px));margin:28px auto;background:#f7fbfb;border-radius:23px;overflow:hidden;box-shadow:0 24px 72px #173a5325}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 82% 34%,#254f79,#142f54 48%,#091d39 92%);color:white}
+.hero::before,.hero::after{content:"";z-index:-1;pointer-events:none;position:absolute;right:-110px;top:-300px;width:800px;height:800px;border:1px solid #b8eee125;border-radius:50%;box-shadow:0 0 0 48px #b8eee10a,0 0 0 110px #b8eee109}.hero::after{width:510px;height:510px;right:40px;top:-155px;box-shadow:none}
+.top,.intro,.metrics,.content,.foot{padding-inline:clamp(22px,4.4vw,68px)}.top{display:flex;justify-content:space-between;align-items:center;gap:18px;padding-block:23px;border-bottom:1px solid #ffffff20}.brand{display:block;width:clamp(126px,22vw,200px);min-width:0;height:auto}.meta{display:flex;gap:23px;align-items:center;color:#c3d8ea;font-size:13px}.meta a{text-decoration:none}.meta a:hover{text-decoration:underline}.year{border:1px solid #ffffff36;border-radius:100px;padding:6px 12px;white-space:nowrap}
+.intro{display:flex;align-items:end;justify-content:space-between;gap:25px;padding-block:43px 38px}.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);font-weight:650;margin:0 0 9px}.intro h1{font-size:clamp(36px,5.4vw,76px);line-height:1;letter-spacing:-.065em;margin:0 0 13px;font-weight:650}.intro p:last-child{margin:0;color:#cedce9;font-size:15px}.cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;padding:12px 17px;border-radius:10px;background:var(--teal);text-decoration:none;color:#12393d;font-weight:650;font-size:14px;transition:transform .35s var(--ease),background .35s}.cta:hover{transform:translateY(-3px);background:#b1efe7}
+.metrics{display:grid;grid-template-columns:1.25fr repeat(3,1fr);border-top:1px solid #ffffff29;background:#071b3330}.metric{padding:20px 19px 21px;border-left:1px solid #ffffff22}.metric:first-child{padding-left:0;border:0}.metric span,.metric small{display:block;color:#bfd2e4;font-size:13px}.metric strong{display:block;font-size:31px;font-weight:650;line-height:1.2;letter-spacing:-.035em;margin:5px 0 4px;font-variant-numeric:tabular-nums}.metric .status{font-size:23px;letter-spacing:-.02em;color:#f6c887;margin-top:9px}.metric .status.done{color:var(--teal)}
+.content{padding-block:33px}.overview{display:grid;grid-template-columns:1fr 1.04fr;align-items:stretch;gap:30px;padding-bottom:30px;border-bottom:1px solid var(--line)}
+.progress{display:grid;grid-template-columns:145px 1fr;gap:22px;align-items:center;padding:9px 6px 9px 0}.gauge{--turn:0turn;display:grid;place-items:center;position:relative;isolation:isolate;width:137px;height:137px;border-radius:50%;background:conic-gradient(#158573 var(--turn),#dde9ec 0);box-shadow:0 0 0 7px #e8f1f1}.gauge::before{content:"";position:absolute;inset:10px;border-radius:50%;background:#f7fbfb;z-index:-1}.gauge strong{font-size:38px;letter-spacing:-.06em;line-height:1}.gauge small{display:block;text-align:center;font-size:12px;color:var(--muted);margin-top:3px}.overview h2,.list h2{font-size:21px;letter-spacing:-.035em;font-weight:700;margin:0}.overview p,.list p{font-size:14px;color:var(--muted);margin:5px 0 0}.goal-track{height:7px;border-radius:20px;margin-top:14px;overflow:hidden;background:#dfeaec}.goal-track span{display:block;width:100%;height:100%;transform-origin:left;transform:scaleX(var(--goal,0));background:#238c80;transition:transform .9s var(--ease)}.progress .goal-label{font-size:13px;margin-top:7px}
+.controls{padding:19px 23px;background:#eaf4f3;border-radius:14px}.stack{display:flex;gap:4px;height:9px;margin:15px 0 10px;border-radius:20px;overflow:hidden;background:#d9e8e8}.stack span{display:block;border-radius:10px;transform-origin:left;animation:grow .85s var(--ease) both}.legend{display:flex;gap:5px 16px;flex-wrap:wrap;font-size:12px;color:#355366}.legend span{display:inline-flex;align-items:center;gap:5px}.legend i{width:7px;height:7px;border-radius:50%;background:var(--tone)}.legend b{font-variant-numeric:tabular-nums}
+.list{padding-top:25px}.list-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:15px}.search{width:min(100%,240px);padding:9px 12px;border-radius:9px;border:1px solid #cbdde2;background:#fff;color:var(--ink);font-size:14px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}table{width:100%;border-collapse:collapse;min-width:700px;text-align:left}th,td{padding:13px 14px}th{background:#e8f1f4;color:#334e64;font-size:12px;letter-spacing:.035em;text-transform:uppercase;white-space:nowrap}td{font-size:14px;border-top:1px solid #e4edf0}td:nth-child(3){min-width:230px}tbody tr:hover{background:#f4f9fa}.code{white-space:nowrap;font-weight:700}.num{text-align:center;font-variant-numeric:tabular-nums}.badge{display:inline-block;white-space:nowrap;background:#fff0dc;color:#77501c;border-radius:100px;padding:4px 9px;font-size:12px}.badge.done{background:#dff3ea;color:#1b6252}.empty{text-align:center;padding:23px 15px 25px}.empty strong{display:block;font-size:15px}.empty span{display:block;color:var(--muted);margin-top:4px}.empty a{display:inline-block;margin-top:9px;font-weight:650;color:#245e76}
+.foot{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding-block:14px;color:var(--muted);font-size:12px}.reveal{animation:rise .75s var(--ease) both}.overview{animation-delay:.08s}.list{animation-delay:.15s}@keyframes rise{from{opacity:0;transform:translateY(16px)}}@keyframes grow{from{transform:scaleX(0)}}
+@media(max-width:950px){.progress{grid-template-columns:104px 1fr;gap:18px}.gauge{width:97px;height:97px}.gauge strong{font-size:31px}.overview{gap:16px}.controls{padding:16px}.metric{padding-inline:12px}}
+@media(max-width:660px){.shell{width:100%;margin:0;border-radius:0}.top{padding-block:15px}.meta a{display:none}.intro{align-items:flex-start;flex-direction:column;padding-block:29px 22px;gap:16px}.intro h1{font-size:43px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:12px 10px}.metric:nth-child(3){padding-left:0;border-left:0}.metric:nth-child(n+3){border-top:1px solid #ffffff22}.metric strong{font-size:27px}.metric span,.metric small{font-size:12px}.overview{grid-template-columns:1fr;padding-bottom:20px}.progress{padding-bottom:16px}.list-head{align-items:start;flex-direction:column;gap:10px}.search{width:100%}.content{padding-block:22px}.foot{flex-direction:column;gap:5px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="hero">
+  <div class="top"><img class="brand" src="./LOGO_WASTITAMA_OK.png" width="1092" height="363" alt="Wastitama"><div class="meta"><span class="year">Tahun pelaksanaan 2026</span></div></div>
+  <div class="intro reveal">
+    <div><p class="kicker">Monitoring Penilaian Risiko Gratifikasi</p><h1>Dashboard PPG</h1><p>Pengadilan Negeri Kupang · UPG Tingkat 3<br>Di bawah Pengadilan Tinggi Kupang</p></div>
+    <a class="cta" href="./index.html"><span aria-hidden="true">＋</span> Isi / Edit Penilaian Risiko</a>
+  </div>
+  <div class="metrics" aria-label="Ringkasan penilaian satuan kerja">
+    <div class="metric"><span>Status penilaian satker</span><strong class="status" id="status">Belum selesai</strong><small id="status-detail">0 dari 0 risiko selesai (min. 10)</small></div>
+    <div class="metric"><span>Risiko teridentifikasi</span><strong id="risk-count">0</strong><small>Pustaka acuan · 58 risiko</small></div>
+    <div class="metric"><span>Kontrol efektif</span><strong id="effective">0</strong><small id="control-total">dari 0 kontrol wajib</small></div>
+    <div class="metric"><span>Persentase selesai</span><strong id="percentage">0%</strong><small>dari risiko teridentifikasi</small></div>
+  </div>
+</header>
+<main class="content">
+  <section class="overview reveal" aria-label="Progres dan efektivitas kontrol">
+    <div class="progress">
+      <div class="gauge" aria-hidden="true"><div><strong id="gauge-value">0%</strong><small>Selesai</small></div></div>
+      <div><h2>Status Penyelesaian Risiko</h2><p id="progress-text">Belum ada risiko gratifikasi yang dinilai.</p><div class="goal-track" aria-hidden="true"><span></span></div><p class="goal-label" id="goal">0 dari minimal 10 risiko selesai</p></div>
+    </div>
+    <div class="controls">
+      <h2>Penilaian Mandiri Efektivitas Kontrol</h2>
+      <p>Proporsi hasil penilaian mandiri atas kontrol wajib yang berjalan.</p>
+      <div class="stack" id="stack" aria-hidden="true"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </section>
+  <section class="list reveal" aria-labelledby="list-title">
+    <div class="list-head"><div><h2 id="list-title">Daftar Penilaian Risiko Gratifikasi</h2><p>Pengadilan Negeri Kupang</p></div><input id="search" type="search" class="search" placeholder="Cari kode atau risiko…" aria-label="Cari kode atau pernyataan risiko" disabled></div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel penilaian risiko gratifikasi">
+    <table aria-labelledby="list-title"><thead><tr><th scope="col">No.</th><th scope="col">Kode risiko</th><th scope="col">Pernyataan risiko</th><th scope="col" class="num">Risiko inheren</th><th scope="col" class="num">Risiko residual</th><th scope="col">Status</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+  </section>
+</main>
+<footer class="foot"><span>Program Pengendalian Gratifikasi · 2026</span><span id="storage-note">Data penilaian dari draf di browser ini</span></footer>
+</div>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const minimum = 10;
+const ratings = [
+  ["Efektif", "#238c80"], ["Sebagian efektif", "#527db3"],
+  ["Tidak efektif", "#b85b49"], ["Belum dinilai", "#a0b7c3"]
+];
+const validLevel = value => Number.isInteger(value) && value >= 1 && value <= 5;
+function score(value) {
+  return validLevel(value?.p) && validLevel(value?.i) ? value.p * value.i : null;
+}
+function hasText(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function getRows() {
+  try {
+    const draft = JSON.parse(localStorage.getItem("ruang-risiko-v1") || "null");
+    if (draft?.version !== 1 || !Array.isArray(draft.risks)) return [];
+    return draft.risks.flatMap((risk, index) => {
+      const a = draft.assessments?.[risk.id] || {};
+      const controls = index === 0 && Array.isArray(a.controls) ? a.controls : [];
+      const hasInput = index > 0 || a.inherent?.p || a.inherent?.i ||
+        a.residual?.p || a.residual?.i || a.optional?.length || a.treatment ||
+        hasText(a.reason) || controls.some(c => c.status || c.evidence || c.note || c.period !== "Triwulan I 2026");
+      if (!hasInput) return [];
+      const inherent = score(a.inherent);
+      const residual = score(a.residual);
+      const reviewed = controls.length > 0 && controls.every(c => c.status && hasText(c.evidence));
+      const treatment = a.treatment
+        ? hasText(a.plan) && hasText(a.owner) && a.deadline && score(a.target)
+        : hasText(a.reason);
+      return [{number:index + 1, risk, inherent, residual, controls, complete:Boolean(inherent && residual && reviewed && treatment)}];
+    });
+  } catch {
+    get("storage-note").textContent = "Draf tidak dapat dibaca dari browser ini";
+    return [];
+  }
+}
+function renderRows(rows, query = "") {
+  const results = rows.filter(({risk}) => (risk.id + " " + risk.title).toLowerCase().includes(query.toLowerCase().trim()));
+  const body = get("rows");
+  body.replaceChildren();
+  if (!results.length) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = 6;
+    cell.className = "empty";
+    cell.innerHTML = rows.length
+      ? "<strong>Tidak ada risiko yang cocok.</strong>"
+      : '<strong>Belum ada penilaian risiko.</strong><span>Risiko akan tampil setelah Anda mulai mengisi penilaian.</span><a href="./index.html">Mulai penilaian</a>';
+    return;
+  }
+  for (const item of results) {
+    const row = body.insertRow();
+    const cells = [item.number, item.risk.id, item.risk.title, item.inherent ?? "—", item.residual ?? "—"];
+    cells.forEach((value, index) => {
+      const cell = row.insertCell();
+      cell.textContent = value;
+      cell.className = index === 1 ? "code" : index === 3 || index === 4 ? "num" : "";
+    });
+    const badge = document.createElement("span");
+    badge.className = item.complete ? "badge done" : "badge";
+    badge.textContent = item.complete ? "Selesai" : "Dalam pengisian";
+    row.insertCell().append(badge);
+  }
+}
+let rows = [];
+function render() {
+  rows = getRows();
+  const completed = rows.filter(r => r.complete).length;
+  const controls = rows.flatMap(r => r.controls);
+  const pct = rows.length ? Math.round(completed * 100 / rows.length) : 0;
+  const done = completed >= minimum && completed === rows.length;
+  get("status").textContent = done ? "Selesai" : "Belum selesai";
+  get("status").classList.toggle("done", done);
+  get("status-detail").textContent = completed + " dari " + rows.length + " risiko selesai (min. 10)";
+  get("risk-count").textContent = rows.length;
+  get("effective").textContent = controls.filter(c => c.status === "Efektif").length;
+  get("control-total").textContent = "dari " + controls.length + " kontrol wajib";
+  get("percentage").textContent = get("gauge-value").textContent = pct + "%";
+  document.querySelector(".gauge").style.setProperty("--turn", pct / 100 + "turn");
+  document.querySelector(".goal-track").style.setProperty("--goal", Math.min(completed / minimum, 1));
+  get("progress-text").textContent = rows.length ? completed + " dari " + rows.length + " risiko teridentifikasi telah selesai dinilai." : "Belum ada risiko gratifikasi yang dinilai.";
+  get("goal").textContent = completed + " dari minimal " + minimum + " risiko selesai";
+  get("stack").replaceChildren();
+  get("legend").replaceChildren();
+  if (!controls.length) {
+    get("legend").textContent = "Belum ada hasil penilaian mandiri atas kontrol wajib.";
+  } else {
+    for (const [label, color] of ratings) {
+      const count = controls.filter(c => (c.status || "Belum dinilai") === label).length;
+      if (count) {
+        const bar = document.createElement("span");
+        bar.style.flex = String(count);
+        bar.style.background = color;
+        get("stack").append(bar);
+      }
+      const item = document.createElement("span");
+      const dot = document.createElement("i");
+      dot.style.setProperty("--tone", color);
+      item.append(dot, label + " · " + count);
+      get("legend").append(item);
+    }
+  }
+  get("search").disabled = !rows.length;
+  renderRows(rows, get("search").value);
+}
+get("search").addEventListener("input", event => renderRows(rows, event.target.value));
+window.addEventListener("pageshow", render);
+window.addEventListener("storage", event => {
+  if (event.key === "ruang-risiko-v1" || event.key === null) render();
+});
+render();
+</script>
+</body>
+</html>
