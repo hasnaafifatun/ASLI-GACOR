@@ -116,6 +116,16 @@ export interface RiskMatrixConfig {
 
 export type RiskVerificationStatus = 'Belum Dinilai' | 'Acc' | 'Ditolak';
 
+export interface RiskTreatmentPlan {
+  hasTreatment: boolean;
+  treatmentPlan: string;
+  treatmentReason: string;
+  treatmentPic: string;
+  treatmentTimeline: string;
+  targetProb: number | '';
+  targetImpact: number | '';
+}
+
 export interface RiskAssessmentRecord {
   id: string; // `${satkerUniqueId}::${kodeRisiko}`
   satkerUniqueId: string;
@@ -126,11 +136,12 @@ export interface RiskAssessmentRecord {
   pernyataanRisiko: string;
   slotNumber?: number; // 1-based sequential order
   controls: ControlAssessmentEntry[]; // Mandatory controls allocated by slot
-  nonMandatoryControls?: NonMandatorySelectionEntry[]; // 3 optional specific controls
+  nonMandatoryControls?: NonMandatorySelectionEntry[]; // optional self-filled controls
   inherentProb: number | '';
   inherentImpact: number | '';
   residualProb: number | '';
   residualImpact: number | '';
+  treatment?: RiskTreatmentPlan;
   verificationStatus?: RiskVerificationStatus;
   verificationNote?: string;
   updatedAt: string;
