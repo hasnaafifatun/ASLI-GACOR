@@ -84,11 +84,16 @@ export interface ControlAssessmentEntry {
 }
 
 export interface NonMandatorySelectionEntry {
+  id?: string;
   nama: string;
   buktiDukung: string;
   checked: boolean;
   tautanBukti: string;
   catatan?: string;
+  klaimEfektivitas?: ControlEffectivenessClaim;
+  periode?: QuarterPeriod;
+  tahun?: string;
+  isCustom?: boolean;
 }
 
 export type RiskLevelCategory =

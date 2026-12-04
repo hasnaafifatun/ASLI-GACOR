@@ -323,6 +323,289 @@ export function getMandatoryControlsForSlot(
   };
 }
 
+export const RECOMMENDED_15_RISK_CODES: readonly string[] = [
+  'R.12',
+  'R.01',
+  'R.13',
+  'R.07',
+  'R.25',
+  'R.14',
+  'R.17',
+  'R.50',
+  'R.44',
+  'R.16',
+  'R.37',
+  'R.22',
+  'R.40',
+  'R.42',
+  'R.46',
+];
+
+export interface RiskMandatoryMapping {
+  packageTitle: string;
+  rationale: string;
+  isContextualRotation: boolean;
+  controls: PrioritySlotControlDef[];
+}
+
+export const RISK_TO_MANDATORY_CONTROLS_MAP: Record<string, RiskMandatoryMapping> = {
+  'R.12': {
+    packageTitle: 'Perangkat Dasar Pengendalian Gratifikasi (Program 1)',
+    rationale:
+      'Pencegahan penerimaan parsel/voucher hari raya memerlukan Tim UPG aktif serta Pedoman Internal dan SOP penolakan/pelaporan gratifikasi.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[0].controls,
+  },
+  'R.01': {
+    packageTitle: 'Sosialisasi Pemangku Kepentingan Eksternal',
+    rationale:
+      'Risiko PBJ bersumber dari interaksi dengan calon penyedia eksternal sehingga dikendalikan langsung lewat sosialisasi anti-gratifikasi ke mitra/vendor.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[1].controls,
+  },
+  'R.13': {
+    packageTitle: 'Sertifikasi E-Learning Pengendalian Gratifikasi',
+    rationale:
+      'Risiko honorarium & sponsorship eksternal dikendalikan melalui pemahaman batas kewajaran gratifikasi dan kewajiban pelaporan 30 hari kerja.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[2].controls,
+  },
+  'R.07': {
+    packageTitle: 'Sosialisasi Internal Seluruh Pegawai',
+    rationale:
+      'Risiko mutasi/promosi/penilaian kinerja bersumber dari relasi internal pegawai sehingga membutuhkan penguatan pemahaman integritas seluruh aparatur.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[3].controls,
+  },
+  'R.25': {
+    packageTitle: 'Briefing Petugas PTSP',
+    rationale:
+      'Risiko pelicin antrean layanan di loket terpadu dikendalikan langsung melalui briefing berkala bagi seluruh petugas PTSP.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[4].controls,
+  },
+  'R.14': {
+    packageTitle: 'Briefing Keamanan & Tenaga Alih Daya (+ Wilayah Hukum Tk II)',
+    rationale:
+      'Risiko akses tamu non-prosedural melibatkan petugas keamanan/resepsionis/alih daya sebagai garda pengawas pintu masuk area terbatas.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[5].controls,
+  },
+  'R.17': {
+    packageTitle: 'Paket Diseminasi Internal Digital (4 Media × 0,75%)',
+    rationale:
+      'Risiko kebocoran informasi perkara/draf putusan digital dikendalikan melalui pengingat etik & kerahasiaan data di seluruh kanal digital internal.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[6].controls,
+  },
+  'R.50': {
+    packageTitle: 'Paket Diseminasi Internal Fisik / Audio (4 Media × 0,75%)',
+    rationale:
+      'Risiko integritas pembangunan Zona Integritas (WBK/WBBM) & SMAP dikendalikan melalui media publikasi fisik, audio himbauan, dan papan ZI.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[7].controls,
+  },
+  'R.44': {
+    packageTitle: 'Paket Diseminasi Eksternal Persidangan / Publik (4 Media × 0,857%)',
+    rationale:
+      'Risiko pungutan antrean & layanan ruang sidang dikendalikan lewat media informasi anti-gratifikasi di ruang sidang, ruang tunggu, dan PTSP.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[8].controls,
+  },
+  'R.16': {
+    packageTitle: 'Paket Diseminasi Eksternal Layanan / Aplikasi (3 Media × 0,857%)',
+    rationale:
+      'Risiko pendaftaran perkara (e-Court/manual) dikendalikan melalui banner/pop-up SIPP & e-Court, website resmi, dan edukasi publik daring.',
+    isContextualRotation: false,
+    controls: PRIORITY_QUEUE_SCHEMA[9].controls,
+  },
+  'R.37': {
+    packageTitle: 'Pendalaman Integritas Pemeriksaan Perkara & Larangan Ex-Parte',
+    rationale:
+      'Risiko suap/gratifikasi terhadap Majelis Hakim diperkuat melalui pendalaman sosialisasi etik internal dan pengingat digital berkala.',
+    isContextualRotation: true,
+    controls: [
+      {
+        code: '2.1.1-EXT',
+        name: 'Pendalaman Sosialisasi Internal: Larangan Komunikasi Ex-Parte & Integritas Majelis Hakim',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+      {
+        code: '3.1.1-EXT',
+        name: 'Pendalaman Diseminasi Internal Digital: Pengingat Kode Etik & Audit SMAP Berkala',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+    ],
+  },
+  'R.22': {
+    packageTitle: 'Pendalaman Transparansi Panjar & Jurnal Biaya Perkara',
+    rationale:
+      'Risiko penyalahgunaan taksiran panjar biaya perkara dikendalikan lewat sosialisasi eksternal SKUM/VA dan publikasi tarif resmi di ruang layanan.',
+    isContextualRotation: true,
+    controls: [
+      {
+        code: '2.2.1-EXT',
+        name: 'Pendalaman Sosialisasi Eksternal: Transparansi SKUM, Radius & Pembayaran Non-Tunai (VA)',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+      {
+        code: '3.2.1-EXT',
+        name: 'Pendalaman Diseminasi Eksternal: Publikasi Kalkulator Biaya Perkara di Ruang Layanan & PTSP',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+    ],
+  },
+  'R.40': {
+    packageTitle: 'Pendalaman Integritas Penyampaian Relaas & Layanan Lapangan',
+    rationale:
+      'Risiko rekayasa relaas dan uang jalan jurusita dikendalikan melalui briefing garda depan lapangan serta penyegaran materi e-learning.',
+    isContextualRotation: true,
+    controls: [
+      {
+        code: '2.1.2-EXT',
+        name: 'Pendalaman Briefing Layanan Garda Depan: Larangan Pungutan Biaya Panggilan & Geotagging Relaas',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+      {
+        code: '3.3-EXT',
+        name: 'Pendalaman Penyegaran E-Learning Pengendalian Gratifikasi bagi Jurusita & Kepaniteraan',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+    ],
+  },
+  'R.42': {
+    packageTitle: 'Pendalaman Kemandirian Biaya Pemeriksaan Setempat (Descente)',
+    rationale:
+      'Risiko penerimaan jamuan atau transportasi saat Pemeriksaan Setempat dikendalikan lewat penguatan komitmen internal dan edukasi pihak berperkara.',
+    isContextualRotation: true,
+    controls: [
+      {
+        code: '2.1.1-EXT',
+        name: 'Pendalaman Sosialisasi Internal: Pakta Kemandirian Akomodasi & Transportasi Tim Descente',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+      {
+        code: '3.2.1-EXT',
+        name: 'Pendalaman Diseminasi Eksternal: Pemberitahuan Resmi Larangan Jamuan/Fasilitas Pemeriksaan Setempat',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+    ],
+  },
+  'R.46': {
+    packageTitle: 'Pendalaman Independensi Pengawasan & Penolakan Fasilitasi Obrik',
+    rationale:
+      'Risiko penerimaan jamuan/hotel dari obrik saat audit dikendalikan lewat sosialisasi pakta integritas obrik-auditor dan penyegaran e-learning pengawasan.',
+    isContextualRotation: true,
+    controls: [
+      {
+        code: '2.2.1-EXT',
+        name: 'Pendalaman Sosialisasi Pemangku Kepentingan: Pakta Integritas Entry Meeting Pengawasan & Anti-Jamuan',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+      {
+        code: '3.3-EXT',
+        name: 'Pendalaman Penyegaran E-Learning Kode Etik Pemeriksa & Pelaporan Penolakan Fasilitas',
+        weightLabel: 'Pendalaman',
+        weight: 0,
+      },
+    ],
+  },
+};
+
+export function getMandatoryControlsForRisk(
+  kodeRisiko: string,
+  slotIndex: number,
+  upgLevel: UpgLevel
+): {
+  slotLabel: string;
+  slotTitle: string;
+  rationale?: string;
+  isContextualRotation: boolean;
+  controls: PrioritySlotControlDef[];
+} {
+  const seqMatch = /^R\.(\d+)$/i.exec(kodeRisiko.trim());
+  const seqIdx = seqMatch ? Number(seqMatch[1]) - 1 : -1;
+  const sourceCodeFromSeq =
+    seqIdx >= 0 && seqIdx < RECOMMENDED_15_RISK_CODES.length
+      ? RECOMMENDED_15_RISK_CODES[seqIdx]
+      : undefined;
+  const fallbackSourceCode =
+    slotIndex >= 0 && slotIndex < RECOMMENDED_15_RISK_CODES.length
+      ? RECOMMENDED_15_RISK_CODES[slotIndex]
+      : undefined;
+
+  const mapped =
+    RISK_TO_MANDATORY_CONTROLS_MAP[kodeRisiko] ??
+    (sourceCodeFromSeq
+      ? RISK_TO_MANDATORY_CONTROLS_MAP[sourceCodeFromSeq]
+      : undefined) ??
+    (fallbackSourceCode
+      ? RISK_TO_MANDATORY_CONTROLS_MAP[fallbackSourceCode]
+      : undefined);
+
+  if (mapped) {
+    const filtered = mapped.controls.filter(
+      (c) => !c.tk2Only || upgLevel === 'UPG Tingkat 2'
+    );
+    return {
+      slotLabel: `R.${slotIndex + 1}`,
+      slotTitle: mapped.packageTitle,
+      rationale: mapped.rationale,
+      isContextualRotation: mapped.isContextualRotation,
+      controls: filtered,
+    };
+  }
+  return getMandatoryControlsForSlot(slotIndex, upgLevel);
+}
+
+export interface Recommended15RiskItem extends UnifiedRiskItem {
+  sourceKodeRisiko: string;
+}
+
+export function getRecommended15Risks(
+  riskLibrary: UnifiedRiskItem[]
+): Recommended15RiskItem[] {
+  const activeItems = riskLibrary.filter((r) => r.isActive);
+  const pool = activeItems.length >= 15 ? activeItems : riskLibrary;
+  const byCode = new Map(pool.map((r) => [r.kodeRisiko, r]));
+  const picked: UnifiedRiskItem[] = [];
+  const used = new Set<string>();
+
+  RECOMMENDED_15_RISK_CODES.forEach((code) => {
+    const found = byCode.get(code);
+    if (found && !used.has(found.kodeRisiko)) {
+      picked.push(found);
+      used.add(found.kodeRisiko);
+    }
+  });
+
+  if (picked.length < 15) {
+    for (const item of pool) {
+      if (picked.length >= 15) break;
+      if (!used.has(item.kodeRisiko)) {
+        picked.push(item);
+        used.add(item.kodeRisiko);
+      }
+    }
+  }
+
+  return picked.map((item, idx) => ({
+    ...item,
+    kodeRisiko: `R.${idx + 1}`,
+    sourceKodeRisiko: item.kodeRisiko,
+  }));
+}
+
+
 // =============================================================================
 // BANK DATA PUSTAKA RISIKO TERPADU (58 RISIKO GENERAL LINTAS SATKER: R.01 - R.58)
 // =============================================================================

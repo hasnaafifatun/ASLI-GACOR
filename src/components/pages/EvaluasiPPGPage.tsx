@@ -961,7 +961,14 @@ export function EvaluasiPPGPage({
                                       <span className="font-bold text-[#1762b5]">
                                         Non-Mand:
                                       </span>
-                                      <span>{nm.nama}</span>
+                                      <span className="font-medium">{nm.nama}</span>
+                                      {nm.klaimEfektivitas &&
+                                        nm.klaimEfektivitas !== 'Belum Dinilai' && (
+                                          <span className="font-semibold text-[#0f294a]">
+                                            ({nm.klaimEfektivitas}
+                                            {nm.periode ? ` · ${nm.periode}` : ''})
+                                          </span>
+                                        )}
                                       {nm.tautanBukti &&
                                         (nmUrl ? (
                                           <a
@@ -978,6 +985,11 @@ export function EvaluasiPPGPage({
                                             ({nm.tautanBukti})
                                           </span>
                                         ))}
+                                      {nm.catatan && (
+                                        <span className="text-[#64748b]">
+                                          — {nm.catatan}
+                                        </span>
+                                      )}
                                     </div>
                                   );
                                 })}

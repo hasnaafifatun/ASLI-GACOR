@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Grid3x3,
   Lock,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -24,7 +26,11 @@ import {
   UPG_LEVELS,
   UPG_TINGKAT_2_LIST,
 } from '../../data/ppgData';
-import { getMandatoryControlsForSlot } from '../../data/unifiedRiskLibrary';
+import {
+  getMandatoryControlsForRisk,
+  getRecommended15Risks,
+  Recommended15RiskItem,
+} from '../../data/unifiedRiskLibrary';
 import {
   ControlAssessmentEntry,
   ControlEffectivenessClaim,
@@ -37,6 +43,7 @@ import {
   UpgLevel,
   UserRole,
 } from '../../types/upg';
+import { normalizeExternalUrl } from '../../utils/golKpkExcelExport';
 import { RiskLibraryModal } from '../RiskLibraryModal';
 import {
   getCategoryBadgeClass,
@@ -62,6 +69,26 @@ interface PenilaianRisikoPageProps {
   onNavigateDashboard: () => void;
 }
 
+type SlideId = 1 | 2 | 3;
+
+const SLIDE_TABS: { id: SlideId; label: string; shortDesc: string }[] = [
+  {
+    id: 1,
+    label: 'Risiko Inherent',
+    shortDesc: '15 Risiko Wajib & Skor Awal',
+  },
+  {
+    id: 2,
+    label: 'Penilaian Kontrol',
+    shortDesc: 'Mandatory Control Terpetakan',
+  },
+  {
+    id: 3,
+    label: 'Risiko Residual',
+    shortDesc: 'Skor Akhir Setelah Kontrol',
+  },
+];
+
 const CLAIM_OPTIONS: ControlEffectivenessClaim[] = [
   'Belum Dinilai',
   'Tidak Efektif',
@@ -83,16 +110,24 @@ interface RiskDraft {
   inherentImpact: number | '';
   residualProb: number | '';
   residualImpact: number | '';
+  residualAutoSynced: boolean;
 }
 
-function syncMandatoryControlsForSlot(
+interface ValidationErrorItem {
+  slide: SlideId;
+  riskCode: string;
+  message: string;
+}
+
+function syncMandatoryControlsForRisk(
   existing: ControlAssessmentEntry[],
+  kodeRisiko: string,
   slotIndex: number,
   upgLevel: UpgLevel,
   defaultYear: string
 ): ControlAssessmentEntry[] {
-  const slotInfo = getMandatoryControlsForSlot(slotIndex, upgLevel);
-  return slotInfo.controls.map((def) => {
+  const mapping = getMandatoryControlsForRisk(kodeRisiko, slotIndex, upgLevel);
+  return mapping.controls.map((def) => {
     const prev = existing.find(
       (c) => c.controlCode === def.code || c.controlName === def.name
     );
@@ -111,35 +146,170 @@ function syncMandatoryControlsForSlot(
 
 function syncNonMandatoryControlsForRisk(
   existing: NonMandatorySelectionEntry[],
-  riskItem: UnifiedRiskItem | null
+  defaultYear: string
 ): NonMandatorySelectionEntry[] {
-  if (!riskItem) return [];
-  return riskItem.nonMandatoryControls.map((opt) => {
-    const prev = existing.find((e) => e.nama === opt.nama);
-    return {
-      nama: opt.nama,
-      buktiDukung: opt.buktiDukung,
-      checked: prev?.checked ?? false,
-      tautanBukti: prev?.tautanBukti ?? '',
-      catatan: prev?.catatan ?? '',
-    };
-  });
+  return existing
+    .filter(
+      (e) =>
+        e.isCustom ||
+        e.checked ||
+        (e.nama.trim().length > 0 &&
+          (e.tautanBukti.trim().length > 0 ||
+            (e.catatan ?? '').trim().length > 0))
+    )
+    .map((e, idx) => ({
+      id: e.id ?? `nm_saved_${idx}_${e.nama.slice(0, 12)}`,
+      nama: e.nama,
+      buktiDukung: e.buktiDukung ?? '',
+      checked: true,
+      tautanBukti: e.tautanBukti ?? '',
+      catatan: e.catatan ?? '',
+      klaimEfektivitas: e.klaimEfektivitas ?? 'Belum Dinilai',
+      periode: e.periode ?? 'Triwulan I',
+      tahun: e.tahun ?? defaultYear,
+      isCustom: true,
+    }));
 }
 
 function createEmptyRiskDraft(
+  kodeRisiko: string,
   slotIndex: number,
   upgLevel: UpgLevel,
-  riskItem: UnifiedRiskItem | null,
+  _riskItem: UnifiedRiskItem | null,
   defaultYear: string
 ): RiskDraft {
   return {
-    controls: syncMandatoryControlsForSlot([], slotIndex, upgLevel, defaultYear),
-    nonMandatoryControls: syncNonMandatoryControlsForRisk([], riskItem),
+    controls: syncMandatoryControlsForRisk(
+      [],
+      kodeRisiko,
+      slotIndex,
+      upgLevel,
+      defaultYear
+    ),
+    nonMandatoryControls: [],
     inherentProb: '',
     inherentImpact: '',
     residualProb: '',
     residualImpact: '',
+    residualAutoSynced: true,
   };
+}
+
+function computeRecommendedResidual(
+  inherentProb: number | '',
+  inherentImpact: number | '',
+  controls: ControlAssessmentEntry[]
+): {
+  prob: number | '';
+  impact: number | '';
+  effRatio: number;
+  evaluatedCount: number;
+  summaryText: string;
+} {
+  if (inherentProb === '' || inherentImpact === '') {
+    return {
+      prob: '',
+      impact: '',
+      effRatio: 0,
+      evaluatedCount: 0,
+      summaryText:
+        'Lengkapi Probabilitas & Dampak Inherent di Slide 1 terlebih dahulu untuk menghitung rekomendasi residual.',
+    };
+  }
+
+  const inhP = Number(inherentProb);
+  const inhI = Number(inherentImpact);
+  const total = controls.length;
+
+  if (total === 0) {
+    return {
+      prob: inhP,
+      impact: inhI,
+      effRatio: 0,
+      evaluatedCount: 0,
+      summaryText: 'Belum ada kontrol terpetakan.',
+    };
+  }
+
+  let scoreSum = 0;
+  let evaluatedCount = 0;
+  controls.forEach((ctrl) => {
+    if (ctrl.klaimEfektivitas !== 'Belum Dinilai') {
+      evaluatedCount += 1;
+    }
+    if (ctrl.klaimEfektivitas === 'Efektif') scoreSum += 1;
+    else if (ctrl.klaimEfektivitas === 'Sebagian Efektif') scoreSum += 0.5;
+  });
+
+  const effRatio = scoreSum / total;
+
+  if (evaluatedCount === 0) {
+    return {
+      prob: inhP,
+      impact: inhI,
+      effRatio: 0,
+      evaluatedCount: 0,
+      summaryText:
+        'Kontrol pada Slide 2 masih Belum Dinilai — nilai residual sementara disamakan dengan risiko inherent.',
+    };
+  }
+
+  if (effRatio >= 0.85) {
+    const nextProb = Math.max(1, inhP - 2);
+    const nextImpact =
+      effRatio === 1 && inhI >= 3 ? Math.max(1, inhI - 1) : inhI >= 4 ? inhI - 1 : inhI;
+    return {
+      prob: nextProb,
+      impact: nextImpact,
+      effRatio,
+      evaluatedCount,
+      summaryText: `Kontrol efektif (${Math.round(effRatio * 100)}%) — disarankan penurunan Probabilitas ke Level ${nextProb} dan Dampak ke Level ${nextImpact}.`,
+    };
+  }
+
+  if (effRatio >= 0.45) {
+    const nextProb = Math.max(1, inhP - 1);
+    return {
+      prob: nextProb,
+      impact: inhI,
+      effRatio,
+      evaluatedCount,
+      summaryText: `Kontrol sebagian efektif (${Math.round(effRatio * 100)}%) — disarankan penurunan Probabilitas ke Level ${nextProb} (Dampak tetap Level ${inhI}).`,
+    };
+  }
+
+  if (effRatio > 0) {
+    const nextProb = inhP >= 4 ? inhP - 1 : inhP;
+    return {
+      prob: nextProb,
+      impact: inhI,
+      effRatio,
+      evaluatedCount,
+      summaryText: `Efektivitas kontrol rendah (${Math.round(effRatio * 100)}%) — penurunan risiko minimal (Probabilitas Level ${nextProb}, Dampak Level ${inhI}).`,
+    };
+  }
+
+  return {
+    prob: inhP,
+    impact: inhI,
+    effRatio: 0,
+    evaluatedCount,
+    summaryText:
+      'Kontrol dinilai Tidak Efektif — nilai risiko residual tetap sama dengan risiko inherent.',
+  };
+}
+
+function getClaimBadgeClass(claim: ControlEffectivenessClaim): string {
+  switch (claim) {
+    case 'Efektif':
+      return 'border-[#b7e2cb] bg-[#e3f5eb] text-[#137a45]';
+    case 'Sebagian Efektif':
+      return 'border-[#f0d79d] bg-[#fff2d8] text-[#9a6500]';
+    case 'Tidak Efektif':
+      return 'border-[#f5c2c7] bg-[#fde8e8] text-[#b4232c]';
+    default:
+      return 'border-[#cbd5e1] bg-[#f1f5f9] text-[#475569]';
+  }
 }
 
 export function PenilaianRisikoPage({
@@ -218,76 +388,79 @@ export function PenilaianRisikoPage({
 
   const activeParentUpg2 = getParentUpg2Satker(activeSatker);
 
-  const activeLibraryItems = useMemo(
-    () => riskLibrary.filter((r) => r.isActive),
+  // Otomatis memilih 15 risiko paling direkomendasikan dari Perpustakaan Risiko
+  const mandatory15Risks = useMemo(
+    () => getRecommended15Risks(riskLibrary),
     [riskLibrary]
   );
 
-  const [selectedRiskCodes, setSelectedRiskCodes] = useState<string[]>(() => {
-    const saved = assessments
-      .filter((a) => a.satkerUniqueId === activeSatker.uniqueId)
-      .sort((a, b) => (a.slotNumber ?? 999) - (b.slotNumber ?? 999))
-      .map((a) => a.kodeRisiko);
-    if (initialRiskCode) {
-      return saved.includes(initialRiskCode)
-        ? saved
-        : [...saved, initialRiskCode];
-    }
-    return saved;
-  });
+  const mandatory15Codes = useMemo(
+    () => mandatory15Risks.map((r) => r.kodeRisiko),
+    [mandatory15Risks]
+  );
 
+  const [activeSlide, setActiveSlide] = useState<SlideId>(1);
   const [activeRiskCode, setActiveRiskCode] = useState<string>(() => {
-    if (initialRiskCode) return initialRiskCode;
-    const saved = assessments.filter(
-      (a) => a.satkerUniqueId === activeSatker.uniqueId
-    );
-    return saved.length > 0 ? saved[0].kodeRisiko : '';
+    if (initialRiskCode && mandatory15Codes.includes(initialRiskCode)) {
+      return initialRiskCode;
+    }
+    return mandatory15Codes[0] ?? '';
   });
-
-  const [riskPickerValue, setRiskPickerValue] = useState<string>('');
-  const [nextRiskPickerValue, setNextRiskPickerValue] = useState<string>('');
-  const activeRiskBannerRef = useRef<HTMLDivElement | null>(null);
 
   const buildDraftsForSatker = (
     satker: MasterSatker,
-    codes: string[]
+    risks: Recommended15RiskItem[]
   ): Record<string, RiskDraft> => {
     const existingForSat = assessments.filter(
       (a) => a.satkerUniqueId === satker.uniqueId
     );
     const map: Record<string, RiskDraft> = {};
-    codes.forEach((code, idx) => {
-      const existing = existingForSat.find((a) => a.kodeRisiko === code);
-      const riskItem = riskLibrary.find((r) => r.kodeRisiko === code) ?? null;
+    risks.forEach((riskItem, idx) => {
+      const code = riskItem.kodeRisiko;
+      const existing = existingForSat.find(
+        (a) =>
+          a.kodeRisiko === code ||
+          a.kodeRisiko === riskItem.sourceKodeRisiko ||
+          a.slotNumber === idx + 1
+      );
       if (existing) {
         map[code] = {
-          controls: syncMandatoryControlsForSlot(
+          controls: syncMandatoryControlsForRisk(
             existing.controls,
+            code,
             idx,
             satker.upgLevel,
             year
           ),
           nonMandatoryControls: syncNonMandatoryControlsForRisk(
             existing.nonMandatoryControls ?? [],
-            riskItem
+            year
           ),
           inherentProb: existing.inherentProb,
           inherentImpact: existing.inherentImpact,
           residualProb: existing.residualProb,
           residualImpact: existing.residualImpact,
+          residualAutoSynced:
+            existing.residualProb === '' && existing.residualImpact === '',
         };
       } else {
-        map[code] = createEmptyRiskDraft(idx, satker.upgLevel, riskItem, year);
+        map[code] = createEmptyRiskDraft(
+          code,
+          idx,
+          satker.upgLevel,
+          riskItem,
+          year
+        );
       }
     });
     return map;
   };
 
   const [riskDrafts, setRiskDrafts] = useState<Record<string, RiskDraft>>(() =>
-    buildDraftsForSatker(activeSatker, selectedRiskCodes)
+    buildDraftsForSatker(activeSatker, mandatory15Risks)
   );
 
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<ValidationErrorItem[]>([]);
   const [saveBanner, setSaveBanner] = useState<{
     type: 'success' | 'warning';
     text: string;
@@ -295,146 +468,43 @@ export function PenilaianRisikoPage({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [matrixModalOpen, setMatrixModalOpen] = useState(false);
 
-  // Sync when switching satker or initialRiskCode
+  // Sync saat satker atau initialRiskCode berubah
   useEffect(() => {
-    const existingForSat = assessments
-      .filter((a) => a.satkerUniqueId === activeSatker.uniqueId)
-      .sort((a, b) => (a.slotNumber ?? 999) - (b.slotNumber ?? 999));
-    const savedCodes = existingForSat.map((a) => a.kodeRisiko);
-
-    let nextCodes: string[];
-    let nextActive: string;
-
-    if (initialRiskCode) {
-      nextCodes = savedCodes.includes(initialRiskCode)
-        ? savedCodes
-        : [...savedCodes, initialRiskCode];
-      nextActive = initialRiskCode;
-    } else {
-      nextCodes = savedCodes;
-      nextActive = savedCodes[0] ?? '';
-    }
-
-    setSelectedRiskCodes(nextCodes);
-    setActiveRiskCode(nextActive);
-    setRiskDrafts(buildDraftsForSatker(activeSatker, nextCodes));
-    setRiskPickerValue('');
-    setNextRiskPickerValue('');
+    setRiskDrafts(buildDraftsForSatker(activeSatker, mandatory15Risks));
+    setActiveRiskCode(
+      initialRiskCode && mandatory15Codes.includes(initialRiskCode)
+        ? initialRiskCode
+        : (mandatory15Codes[0] ?? '')
+    );
     setErrors([]);
+    setSaveBanner(null);
   }, [activeSatker.uniqueId, initialRiskCode]);
 
-  // Keep non-mandatory controls in sync if Evaluator edits Pustaka Risiko while staying on same satker
+  // Keep mandatory & non-mandatory controls synced when riskLibrary or UPG level changes
   useEffect(() => {
     setRiskDrafts((prev) => {
       const next: Record<string, RiskDraft> = { ...prev };
-      selectedRiskCodes.forEach((code, idx) => {
-        const riskItem = riskLibrary.find((r) => r.kodeRisiko === code) ?? null;
+      mandatory15Risks.forEach((riskItem, idx) => {
+        const code = riskItem.kodeRisiko;
         const current = prev[code];
         if (current) {
           next[code] = {
             ...current,
-            controls: syncMandatoryControlsForSlot(
+            controls: syncMandatoryControlsForRisk(
               current.controls,
+              code,
               idx,
               activeSatker.upgLevel,
               year
             ),
             nonMandatoryControls: syncNonMandatoryControlsForRisk(
               current.nonMandatoryControls,
-              riskItem
-            ),
-          };
-        }
-      });
-      return next;
-    });
-  }, [riskLibrary, selectedRiskCodes.join(','), activeSatker.upgLevel]);
-
-  const activeSlotIndex = selectedRiskCodes.indexOf(activeRiskCode);
-  const activeRiskLib =
-    riskLibrary.find((r) => r.kodeRisiko === activeRiskCode) ?? null;
-
-  const activeSlotInfo = useMemo(() => {
-    if (activeSlotIndex < 0) return null;
-    return getMandatoryControlsForSlot(activeSlotIndex, activeSatker.upgLevel);
-  }, [activeSlotIndex, activeSatker.upgLevel]);
-
-  const activeDraft: RiskDraft =
-    (activeRiskCode && riskDrafts[activeRiskCode]) ||
-    createEmptyRiskDraft(
-      Math.max(0, activeSlotIndex),
-      activeSatker.upgLevel,
-      activeRiskLib,
-      year
-    );
-
-  const updateActiveDraft = (updater: (prev: RiskDraft) => RiskDraft) => {
-    if (!activeRiskCode) return;
-    setRiskDrafts((prev) => {
-      const current =
-        prev[activeRiskCode] ??
-        createEmptyRiskDraft(
-          Math.max(0, activeSlotIndex),
-          activeSatker.upgLevel,
-          activeRiskLib,
-          year
-        );
-      return {
-        ...prev,
-        [activeRiskCode]: updater(current),
-      };
-    });
-  };
-
-  const handleAddOrFocusRisk = (riskCode: string, scrollToActive = false) => {
-    if (!riskCode) return;
-    if (!selectedRiskCodes.includes(riskCode)) {
-      const nextCodes = [...selectedRiskCodes, riskCode];
-      const newSlotIdx = nextCodes.length - 1;
-      const riskItem = riskLibrary.find((r) => r.kodeRisiko === riskCode) ?? null;
-      setSelectedRiskCodes(nextCodes);
-      setRiskDrafts((prev) => ({
-        ...prev,
-        [riskCode]:
-          prev[riskCode] ??
-          createEmptyRiskDraft(newSlotIdx, activeSatker.upgLevel, riskItem, year),
-      }));
-    }
-    setActiveRiskCode(riskCode);
-    setRiskPickerValue('');
-    setNextRiskPickerValue('');
-    setSaveBanner(null);
-    setErrors([]);
-    if (scrollToActive) {
-      requestAnimationFrame(() => {
-        activeRiskBannerRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      });
-    }
-  };
-
-  const handleRemoveRisk = (riskCode: string) => {
-    const nextCodes = selectedRiskCodes.filter((c) => c !== riskCode);
-    setSelectedRiskCodes(nextCodes);
-    setRiskDrafts((prev) => {
-      const updated: Record<string, RiskDraft> = {};
-      nextCodes.forEach((code, idx) => {
-        const riskItem = riskLibrary.find((r) => r.kodeRisiko === code) ?? null;
-        const cur = prev[code];
-        if (cur) {
-          updated[code] = {
-            ...cur,
-            controls: syncMandatoryControlsForSlot(
-              cur.controls,
-              idx,
-              activeSatker.upgLevel,
               year
             ),
           };
         } else {
-          updated[code] = createEmptyRiskDraft(
+          next[code] = createEmptyRiskDraft(
+            code,
             idx,
             activeSatker.upgLevel,
             riskItem,
@@ -442,23 +512,140 @@ export function PenilaianRisikoPage({
           );
         }
       });
-      return updated;
+      return next;
     });
-    if (activeRiskCode === riskCode) {
-      setActiveRiskCode(nextCodes[0] ?? '');
-    }
-    setSaveBanner(null);
+  }, [riskLibrary, activeSatker.upgLevel, mandatory15Codes.join(',')]);
+
+  const activeSlotIndex = Math.max(0, mandatory15Codes.indexOf(activeRiskCode));
+  const activeRiskLib =
+    mandatory15Risks[activeSlotIndex] ?? mandatory15Risks[0] ?? null;
+
+  const activeMappingInfo = useMemo(() => {
+    if (!activeRiskLib) return null;
+    return getMandatoryControlsForRisk(
+      activeRiskLib.kodeRisiko,
+      activeSlotIndex,
+      activeSatker.upgLevel
+    );
+  }, [activeRiskLib, activeSlotIndex, activeSatker.upgLevel]);
+
+  const activeDraft: RiskDraft =
+    (activeRiskLib && riskDrafts[activeRiskLib.kodeRisiko]) ||
+    createEmptyRiskDraft(
+      activeRiskLib?.kodeRisiko ?? '',
+      activeSlotIndex,
+      activeSatker.upgLevel,
+      activeRiskLib,
+      year
+    );
+
+  const updateDraftForCode = (
+    kodeRisiko: string,
+    updater: (prev: RiskDraft) => RiskDraft
+  ) => {
+    const slotIdx = Math.max(0, mandatory15Codes.indexOf(kodeRisiko));
+    const libItem =
+      mandatory15Risks.find((r) => r.kodeRisiko === kodeRisiko) ?? null;
+    setRiskDrafts((prev) => {
+      const current =
+        prev[kodeRisiko] ??
+        createEmptyRiskDraft(
+          kodeRisiko,
+          slotIdx,
+          activeSatker.upgLevel,
+          libItem,
+          year
+        );
+      return {
+        ...prev,
+        [kodeRisiko]: updater(current),
+      };
+    });
+  };
+
+  const updateActiveDraft = (updater: (prev: RiskDraft) => RiskDraft) => {
+    if (!activeRiskLib) return;
+    updateDraftForCode(activeRiskLib.kodeRisiko, updater);
+  };
+
+  const handleUpdateInherent = (
+    patch: Partial<Pick<RiskDraft, 'inherentProb' | 'inherentImpact'>>
+  ) => {
+    updateActiveDraft((d) => {
+      const nextInhProb =
+        patch.inherentProb !== undefined ? patch.inherentProb : d.inherentProb;
+      const nextInhImpact =
+        patch.inherentImpact !== undefined
+          ? patch.inherentImpact
+          : d.inherentImpact;
+      if (d.residualAutoSynced) {
+        const rec = computeRecommendedResidual(
+          nextInhProb,
+          nextInhImpact,
+          d.controls
+        );
+        return {
+          ...d,
+          inherentProb: nextInhProb,
+          inherentImpact: nextInhImpact,
+          residualProb: rec.prob,
+          residualImpact: rec.impact,
+        };
+      }
+      return {
+        ...d,
+        inherentProb: nextInhProb,
+        inherentImpact: nextInhImpact,
+      };
+    });
   };
 
   const updateControl = (
     index: number,
     patch: Partial<ControlAssessmentEntry>
   ) => {
+    updateActiveDraft((d) => {
+      const nextControls = d.controls.map((c, idx) =>
+        idx === index ? { ...c, ...patch } : c
+      );
+      if (d.residualAutoSynced) {
+        const rec = computeRecommendedResidual(
+          d.inherentProb,
+          d.inherentImpact,
+          nextControls
+        );
+        return {
+          ...d,
+          controls: nextControls,
+          residualProb: rec.prob,
+          residualImpact: rec.impact,
+        };
+      }
+      return {
+        ...d,
+        controls: nextControls,
+      };
+    });
+  };
+
+  const addNonMandatory = () => {
     updateActiveDraft((d) => ({
       ...d,
-      controls: d.controls.map((c, idx) =>
-        idx === index ? { ...c, ...patch } : c
-      ),
+      nonMandatoryControls: [
+        ...d.nonMandatoryControls,
+        {
+          id: `nm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          nama: '',
+          buktiDukung: '',
+          checked: true,
+          klaimEfektivitas: 'Belum Dinilai',
+          periode: 'Triwulan I',
+          tahun: year,
+          tautanBukti: '',
+          catatan: '',
+          isCustom: true,
+        },
+      ],
     }));
   };
 
@@ -469,55 +656,226 @@ export function PenilaianRisikoPage({
     updateActiveDraft((d) => ({
       ...d,
       nonMandatoryControls: d.nonMandatoryControls.map((c, idx) =>
-        idx === index ? { ...c, ...patch } : c
+        idx === index ? { ...c, ...patch, checked: true, isCustom: true } : c
       ),
     }));
   };
 
-  const validateAndBuildRecords = (): RiskAssessmentRecord[] | null => {
-    const validationErrors: string[] = [];
+  const removeNonMandatory = (index: number) => {
+    updateActiveDraft((d) => ({
+      ...d,
+      nonMandatoryControls: d.nonMandatoryControls.filter(
+        (_, idx) => idx !== index
+      ),
+    }));
+  };
 
-    if (selectedRiskCodes.length === 0) {
-      validationErrors.push(
-        'Bagian A: Pilih minimal 1 Risiko Gratifikasi dari Pustaka Risiko sebelum menyimpan.'
+  const handleApplyRecommendedForActive = () => {
+    updateActiveDraft((d) => {
+      const rec = computeRecommendedResidual(
+        d.inherentProb,
+        d.inherentImpact,
+        d.controls
       );
-      setErrors(validationErrors);
-      setSaveBanner(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return null;
-    }
+      return {
+        ...d,
+        residualProb: rec.prob,
+        residualImpact: rec.impact,
+        residualAutoSynced: true,
+      };
+    });
+    setSaveBanner(null);
+  };
 
+  const handleApplyRecommendedForAll15 = () => {
+    setRiskDrafts((prev) => {
+      const next: Record<string, RiskDraft> = { ...prev };
+      mandatory15Risks.forEach((riskItem, idx) => {
+        const code = riskItem.kodeRisiko;
+        const d =
+          prev[code] ??
+          createEmptyRiskDraft(
+            code,
+            idx,
+            activeSatker.upgLevel,
+            riskItem,
+            year
+          );
+        const rec = computeRecommendedResidual(
+          d.inherentProb,
+          d.inherentImpact,
+          d.controls
+        );
+        if (rec.prob !== '' && rec.impact !== '') {
+          next[code] = {
+            ...d,
+            residualProb: rec.prob,
+            residualImpact: rec.impact,
+            residualAutoSynced: true,
+          };
+        }
+      });
+      return next;
+    });
+    setSaveBanner({
+      type: 'success',
+      text: 'Seluruh nilai Risiko Residual pada Slide 3 telah disesuaikan otomatis berdasarkan hasil penilaian kontrol di Slide 2.',
+    });
+  };
+
+  // Progress calculations across all 15 risks
+  const progressStats = useMemo(() => {
+    let inherentDone = 0;
+    let totalControls = 0;
+    let controlsFilled = 0;
+    let risksWithAllControlsFilled = 0;
+    let residualDone = 0;
+
+    let resRendah = 0;
+    let resModerat = 0;
+    let resTinggi = 0;
+    let resEkstrem = 0;
+
+    mandatory15Risks.forEach((riskItem, idx) => {
+      const d =
+        riskDrafts[riskItem.kodeRisiko] ??
+        createEmptyRiskDraft(
+          riskItem.kodeRisiko,
+          idx,
+          activeSatker.upgLevel,
+          riskItem,
+          year
+        );
+
+      if (d.inherentProb !== '' && d.inherentImpact !== '') {
+        inherentDone += 1;
+      }
+
+      totalControls += d.controls.length;
+      let thisRiskCtrlDone = 0;
+      d.controls.forEach((c) => {
+        if (
+          c.klaimEfektivitas !== 'Belum Dinilai' &&
+          c.buktiKlaim.trim().length > 0
+        ) {
+          controlsFilled += 1;
+          thisRiskCtrlDone += 1;
+        }
+      });
+      if (d.controls.length > 0 && thisRiskCtrlDone === d.controls.length) {
+        risksWithAllControlsFilled += 1;
+      }
+
+      if (d.residualProb !== '' && d.residualImpact !== '') {
+        residualDone += 1;
+        const resCat = getMatrixRiskCategory(
+          riskMatrix,
+          d.residualProb,
+          d.residualImpact
+        );
+        if (resCat === 'Rendah' || resCat === 'Sangat Rendah') resRendah += 1;
+        else if (resCat === 'Moderat') resModerat += 1;
+        else if (resCat === 'Tinggi') resTinggi += 1;
+        else if (resCat === 'Ekstrim/Sangat Tinggi') resEkstrem += 1;
+      }
+    });
+
+    const totalCount = mandatory15Risks.length || 15;
+    const inherentPct = Math.round((inherentDone / totalCount) * 100);
+    const controlsPct =
+      totalControls > 0
+        ? Math.round((controlsFilled / totalControls) * 100)
+        : 0;
+    const residualPct = Math.round((residualDone / totalCount) * 100);
+
+    return {
+      totalCount,
+      inherentDone,
+      inherentPct,
+      totalControls,
+      controlsFilled,
+      risksWithAllControlsFilled,
+      controlsPct,
+      residualDone,
+      residualPct,
+      resRendah,
+      resModerat,
+      resTinggi,
+      resEkstrem,
+    };
+  }, [mandatory15Risks, riskDrafts, activeSatker.upgLevel, year, riskMatrix]);
+
+  const currentSlideLabelDesc =
+    activeSlide === 1
+      ? `${progressStats.inherentDone} dari ${progressStats.totalCount} risiko dinilai inherent`
+      : activeSlide === 2
+        ? `${progressStats.controlsFilled} dari ${progressStats.totalControls} kontrol wajib lengkap`
+        : `${progressStats.residualDone} dari ${progressStats.totalCount} risiko dinilai residual`;
+
+  const validateAndBuildRecords = (): RiskAssessmentRecord[] | null => {
+    const validationErrors: ValidationErrorItem[] = [];
     const builtRecords: RiskAssessmentRecord[] = [];
     const nowIso = new Date().toISOString();
 
-    selectedRiskCodes.forEach((code, idx) => {
-      const riskLib = riskLibrary.find((r) => r.kodeRisiko === code);
-      const draft = riskDrafts[code];
-      const prefix = `[Slot #${idx + 1} · ${code}]`;
-      if (!riskLib || !draft) return;
+    mandatory15Risks.forEach((riskLib, idx) => {
+      const code = riskLib.kodeRisiko;
+      const draft =
+        riskDrafts[code] ??
+        createEmptyRiskDraft(
+          code,
+          idx,
+          activeSatker.upgLevel,
+          riskLib,
+          year
+        );
+      const prefix = `[${code}]`;
 
       if (draft.inherentProb === '' || draft.inherentImpact === '') {
-        validationErrors.push(
-          `${prefix} Bagian B: Probabilitas dan Dampak Inherent wajib dipilih.`
-        );
+        validationErrors.push({
+          slide: 1,
+          riskCode: code,
+          message: `${prefix} Slide 1 (Risiko Inherent): Probabilitas dan Dampak Inherent wajib dipilih.`,
+        });
       }
 
       draft.controls.forEach((ctrl) => {
         if (!ctrl.buktiKlaim.trim()) {
-          validationErrors.push(
-            `${prefix} Bagian C (${ctrl.controlCode ?? ''} ${ctrl.controlName}): Kolom Bukti Dukung wajib diisi.`
-          );
+          validationErrors.push({
+            slide: 2,
+            riskCode: code,
+            message: `${prefix} Slide 2 (${ctrl.controlCode ?? ''} ${ctrl.controlName}): Kolom Bukti Dukung wajib diisi.`,
+          });
+        }
+      });
+
+      draft.nonMandatoryControls.forEach((nm, nmIdx) => {
+        const hasOtherValue =
+          nm.tautanBukti.trim().length > 0 ||
+          (nm.catatan ?? '').trim().length > 0 ||
+          (nm.klaimEfektivitas && nm.klaimEfektivitas !== 'Belum Dinilai');
+        if (hasOtherValue && !nm.nama.trim()) {
+          validationErrors.push({
+            slide: 2,
+            riskCode: code,
+            message: `${prefix} Slide 2 (Non-Mandatory #${nmIdx + 1}): Nama kontrol tambahan wajib diisi.`,
+          });
         }
       });
 
       if (draft.residualProb === '' || draft.residualImpact === '') {
-        validationErrors.push(
-          `${prefix} Bagian D: Probabilitas dan Dampak Residual wajib dipilih.`
-        );
+        validationErrors.push({
+          slide: 3,
+          riskCode: code,
+          message: `${prefix} Slide 3 (Risiko Residual): Probabilitas dan Dampak Residual wajib dipilih.`,
+        });
       }
 
       const existingSaved = assessments.find(
-        (a) => a.satkerUniqueId === activeSatker.uniqueId && a.kodeRisiko === code
+        (a) =>
+          a.satkerUniqueId === activeSatker.uniqueId &&
+          (a.kodeRisiko === code ||
+            a.kodeRisiko === riskLib.sourceKodeRisiko ||
+            a.slotNumber === idx + 1)
       );
 
       builtRecords.push({
@@ -534,10 +892,20 @@ export function PenilaianRisikoPage({
           buktiKlaim: c.buktiKlaim.trim(),
           catatanKlaim: c.catatanKlaim.trim() || 'Dilaksanakan sesuai ketentuan',
         })),
-        nonMandatoryControls: draft.nonMandatoryControls.map((nm) => ({
-          ...nm,
-          tautanBukti: nm.tautanBukti.trim(),
-        })),
+        nonMandatoryControls: draft.nonMandatoryControls
+          .filter((nm) => nm.nama.trim().length > 0)
+          .map((nm) => ({
+            ...nm,
+            nama: nm.nama.trim(),
+            buktiDukung: nm.buktiDukung.trim() || 'Dokumen Bukti Satker',
+            tautanBukti: nm.tautanBukti.trim(),
+            catatan: (nm.catatan ?? '').trim(),
+            klaimEfektivitas: nm.klaimEfektivitas ?? 'Belum Dinilai',
+            periode: nm.periode ?? 'Triwulan I',
+            tahun: nm.tahun ?? year,
+            checked: true,
+            isCustom: true,
+          })),
         inherentProb: draft.inherentProb,
         inherentImpact: draft.inherentImpact,
         residualProb: draft.residualProb,
@@ -551,7 +919,6 @@ export function PenilaianRisikoPage({
     if (validationErrors.length > 0) {
       setErrors(validationErrors);
       setSaveBanner(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return null;
     }
 
@@ -568,15 +935,12 @@ export function PenilaianRisikoPage({
     const allControlsEvaluated = records.every(isRiskAssessmentComplete);
     const hasMinRisks = records.length >= MIN_REQUIRED_RISKS;
     const allComplete = hasMinRisks && allControlsEvaluated;
-    const remainingNeeded = Math.max(0, MIN_REQUIRED_RISKS - records.length);
 
     setSaveBanner({
       type: allComplete ? 'success' : 'warning',
       text: allComplete
-        ? `${records.length} penilaian risiko untuk ${activeSatker.namaSatker} berhasil disimpan. Seluruh slot Program 1–3 & syarat minimal 10 risiko telah TERPENUHI.`
-        : !hasMinRisks
-          ? `${records.length} penilaian risiko tersimpan sementara. Tambahkan ${remainingNeeded} risiko lagi (hingga minimal ${MIN_REQUIRED_RISKS} risiko) agar seluruh antrean Kontrol Mandatory Program 1–3 terpenuhi.`
-          : `${records.length} penilaian risiko tersimpan, namun masih ada Kontrol Mandatory dengan klaim "Belum Dinilai". Lengkapi klaim efektivitas untuk menuntaskan penilaian.`,
+        ? `${records.length} penilaian risiko wajib untuk ${activeSatker.namaSatker} berhasil disimpan. Seluruh kontrol wajib & penilaian 5×5 Inherent–Residual telah TERPENUHI.`
+        : `${records.length} penilaian risiko tersimpan, namun masih ada kontrol wajib pada Slide 2 dengan Status Efektivitas "Belum Dinilai". Lengkapi status efektivitas untuk menuntaskan penilaian.`,
     });
   };
 
@@ -600,31 +964,222 @@ export function PenilaianRisikoPage({
     activeDraft.residualImpact
   );
 
-  const unselectedRisks = activeLibraryItems.filter(
-    (r) => !selectedRiskCodes.includes(r.kodeRisiko)
-  );
-  const hasMetMinRisks = selectedRiskCodes.length >= MIN_REQUIRED_RISKS;
-  const progressPct = Math.min(
-    100,
-    Math.round((selectedRiskCodes.length / MIN_REQUIRED_RISKS) * 100)
+  const recommendedResidual = useMemo(
+    () =>
+      computeRecommendedResidual(
+        activeDraft.inherentProb,
+        activeDraft.inherentImpact,
+        activeDraft.controls
+      ),
+    [activeDraft.inherentProb, activeDraft.inherentImpact, activeDraft.controls]
   );
 
   const isPartBFilled =
     activeDraft.inherentProb !== '' && activeDraft.inherentImpact !== '';
-  const isPartCFilled =
-    activeDraft.controls.length > 0 &&
-    activeDraft.controls.every((c) => c.buktiKlaim.trim().length > 0);
   const isPartDFilled =
     activeDraft.residualProb !== '' && activeDraft.residualImpact !== '';
 
+  const activeControlsDoneCount = activeDraft.controls.filter(
+    (c) =>
+      c.klaimEfektivitas !== 'Belum Dinilai' && c.buktiKlaim.trim().length > 0
+  ).length;
+
+  const isResidualOutOfSyncWithRecommendation =
+    isPartBFilled &&
+    isPartDFilled &&
+    recommendedResidual.prob !== '' &&
+    recommendedResidual.impact !== '' &&
+    (activeDraft.residualProb !== recommendedResidual.prob ||
+      activeDraft.residualImpact !== recommendedResidual.impact);
+
+  const goToRiskIndex = (index: number) => {
+    const target = mandatory15Risks[index];
+    if (target) {
+      setActiveRiskCode(target.kodeRisiko);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      {/* Header Identitas Satker + Connected 3-Slide Stepper */}
+      <section className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8eef5] bg-[#fcfdff] px-5 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-[#64748b]">
+            <span className="font-bold text-[#1762b5]">
+              {activeSatker.upgLevel}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-bold text-[#0f294a]">
+              {activeSatker.namaSatker}
+            </span>
+            {activeParentUpg2 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">
+                  Induk: {activeParentUpg2.namaSatker}
+                </span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num font-semibold text-[#137a45]">
+              15 Risiko Wajib Terkurasi
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isEvaluatorRole && (
+              <select
+                value={activeSatker.uniqueId}
+                onChange={(e) => {
+                  setSelectedEvaluatorSatkerId(e.target.value);
+                  setActiveSlide(1);
+                  setSaveBanner(null);
+                  setErrors([]);
+                }}
+                aria-label="Pilih satker yang dinilai"
+                className="h-[34px] max-w-[290px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8]"
+              >
+                {allowedSatkers.map((sat) => {
+                  const parent = getParentUpg2Satker(sat);
+                  return (
+                    <option key={sat.uniqueId} value={sat.uniqueId}>
+                      [{sat.upgLevel}] {sat.namaSatker}
+                      {parent ? ` — ${parent.namaSatker}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMatrixModalOpen(true)}
+              className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12px] font-semibold text-[#0f294a] transition-colors hover:bg-[#f8fafc] whitespace-nowrap"
+            >
+              <Grid3x3 className="h-3.5 w-3.5 text-[#475569]" />
+              <span>Matriks 5×5</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLibraryOpen(true)}
+              className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#08a9c4] bg-white px-3 text-[12px] font-semibold text-[#078ea6] transition-colors hover:bg-[#f0fbfd] whitespace-nowrap"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>
+                Pustaka Risiko ({riskLibrary.filter((r) => r.isActive).length})
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Connected 3-Slide Navigation Stepper */}
+        <div
+          className="grid grid-cols-3 divide-x divide-[#e8eef5] max-md:grid-cols-1 max-md:divide-x-0 max-md:divide-y"
+          role="tablist"
+          aria-label="Tahapan Penilaian Risiko"
+        >
+          {SLIDE_TABS.map((tab) => {
+            const isActive = activeSlide === tab.id;
+            const tabPct =
+              tab.id === 1
+                ? progressStats.inherentPct
+                : tab.id === 2
+                  ? progressStats.controlsPct
+                  : progressStats.residualPct;
+            const tabCounter =
+              tab.id === 1
+                ? `${progressStats.inherentDone}/${progressStats.totalCount}`
+                : tab.id === 2
+                  ? `${progressStats.controlsFilled}/${progressStats.totalControls}`
+                  : `${progressStats.residualDone}/${progressStats.totalCount}`;
+            const isTabComplete = tabPct === 100;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveSlide(tab.id)}
+                className={`relative flex cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors duration-150 ${
+                  isActive
+                    ? 'bg-[#f3f8fe]'
+                    : 'bg-white hover:bg-[#fafcff]'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`font-mono-num grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-bold transition-colors ${
+                      isTabComplete
+                        ? 'bg-[#198754] text-white'
+                        : isActive
+                          ? 'bg-[#1762b5] text-white'
+                          : 'bg-[#e8eef5] text-[#475569]'
+                    }`}
+                  >
+                    {isTabComplete ? <Check className="h-3.5 w-3.5" /> : tab.id}
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className={`truncate text-[13.5px] font-bold ${
+                        isActive ? 'text-[#0B2E59]' : 'text-[#334155]'
+                      }`}
+                    >
+                      {tab.label}
+                    </div>
+                    <div className="truncate text-[11.5px] text-[#64748b]">
+                      {tab.shortDesc}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <div
+                    className={`font-mono-num text-[12px] font-bold ${
+                      isTabComplete
+                        ? 'text-[#137a45]'
+                        : isActive
+                          ? 'text-[#1762b5]'
+                          : 'text-[#64748b]'
+                    }`}
+                  >
+                    {tabCounter}
+                  </div>
+                  <div className="font-mono-num text-[11px] font-medium text-[#94a3b8]">
+                    {tabPct}%
+                  </div>
+                </div>
+
+                {/* Flush Bottom Progress Hairline */}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[3px] bg-[#edf2f7]"
+                >
+                  <span
+                    className={`block h-full transition-all duration-200 ${
+                      isTabComplete
+                        ? 'bg-[#198754]'
+                        : isActive
+                          ? 'bg-[#1762b5]'
+                          : 'bg-[#cbd5e1]'
+                    }`}
+                    style={{ width: `${tabPct}%` }}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Banners (Save / Validation Errors) */}
       {saveBanner && (
         <div
           className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] ${
             saveBanner.type === 'success'
-              ? 'border-[#b7e2cb] bg-[#e3f5eb] text-[#135c35]'
-              : 'border-[#f0d79d] bg-[#fff8e8] text-[#785716]'
+              ? 'border-[#b7e2cb] bg-[#edf9f2] text-[#135c35]'
+              : 'border-[#f0d79d] bg-[#fffaf0] text-[#785716]'
           }`}
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -633,810 +1188,1066 @@ export function PenilaianRisikoPage({
       )}
 
       {errors.length > 0 && (
-        <div className="rounded-xl border border-[#f5c2c7] bg-[#fde8e8] px-4 py-3 text-[12.5px] text-[#9b1c24]">
-          <div className="mb-1 flex items-center gap-1.5 font-bold">
+        <div className="rounded-xl border border-[#f5c2c7] bg-[#fff5f5] px-4 py-3 text-[12.5px] text-[#9b1c24]">
+          <div className="mb-1.5 flex items-center gap-1.5 font-bold">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>Mohon lengkapi isian berikut sebelum menyimpan:</span>
+            <span>
+              Mohon lengkapi {errors.length} isian berikut sebelum menyimpan
+              (klik item untuk membuka slide &amp; risiko terkait):
+            </span>
           </div>
-          <ul className="m-0 list-disc space-y-0.5 pl-5">
+          <ul className="m-0 max-h-[140px] list-disc space-y-1 overflow-y-auto pl-5 thin-scrollbar">
             {errors.map((err, i) => (
-              <li key={i}>{err}</li>
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSlide(err.slide);
+                    setActiveRiskCode(err.riskCode);
+                  }}
+                  className="cursor-pointer text-left font-medium text-[#9b1c24] underline hover:text-[#6e1218]"
+                >
+                  {err.message}
+                </button>
+              </li>
             ))}
           </ul>
         </div>
       )}
 
-      {/* BAGIAN A: PEMILIHAN RISIKO */}
-      <section className="rounded-xl border border-[#dce5f0] bg-white p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[#e8eef5] pb-3.5">
-          <div className="flex items-start gap-3">
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
-              A
-            </span>
+      {/* MAIN SIDE-BY-SIDE WORKSPACE */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[345px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
+        {/* LEFT PANE: DAFTAR 15 RISIKO WAJIB (DIVIDED CLEAN LIST) */}
+        <aside className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white">
+          <div className="flex items-center justify-between gap-2 border-b border-[#e8eef5] bg-[#fcfdff] px-4 py-3">
             <div>
-              <h2 className="m-0 text-[15.5px] font-bold text-[#0f294a]">
-                Bagian A — Pemilihan Risiko Gratifikasi (Terkoneksi Pustaka Risiko)
+              <h2 className="m-0 text-[13.5px] font-bold text-[#0f294a]">
+                Daftar 15 Risiko Wajib
               </h2>
-              <p className="m-0 mt-0.5 text-[12.5px] text-[#64748b]">
-                Pilih minimal <b>{MIN_REQUIRED_RISKS} risiko</b> dari Bank Data
-                Pustaka Risiko aktif ({activeLibraryItems.length} risiko tersedia).
-                Urutan pilihan otomatis menentukan Kontrol Mandatory pada Bagian C.
+              <p className="m-0 text-[11.5px] text-[#64748b]">
+                Otomatis dari Pustaka Risiko
               </p>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span
-              className={`font-mono-num rounded-lg border px-3 py-1 font-bold ${
-                hasMetMinRisks
-                  ? 'border-[#b7e2cb] bg-[#e3f5eb] text-[#137a45]'
-                  : 'border-[#f0d79d] bg-[#fff2d8] text-[#9a6500]'
-              }`}
-            >
-              Dipilih: {selectedRiskCodes.length} / min. {MIN_REQUIRED_RISKS} risiko
+            <span className="font-mono-num text-[12.5px] font-bold text-[#1762b5]">
+              {activeSlide === 1
+                ? `${progressStats.inherentDone}/15`
+                : activeSlide === 2
+                  ? `${progressStats.risksWithAllControlsFilled}/15`
+                  : `${progressStats.residualDone}/15`}
             </span>
-            <button
-              type="button"
-              onClick={() => setMatrixModalOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1 font-semibold text-[#0f294a] hover:bg-[#f1f5f9]"
-            >
-              <Grid3x3 className="h-3.5 w-3.5" />
-              <span>Matriks 5×5</span>
-            </button>
           </div>
-        </div>
 
-        {isEvaluatorRole && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-3">
-            <div className="text-[12.5px] text-[#475569]">
-              <span className="font-bold text-[#0f294a]">
-                Satuan Kerja yang Dinilai:
-              </span>{' '}
-              <span className="font-semibold text-[#1762b5]">
-                {activeSatker.upgLevel}
-              </span>
-              {activeParentUpg2 && (
-                <span className="ml-1.5 text-[#64748b]">
-                  (Induk: {activeParentUpg2.namaSatker})
-                </span>
-              )}
-            </div>
-            <select
-              value={activeSatker.uniqueId}
-              onChange={(e) => {
-                setSelectedEvaluatorSatkerId(e.target.value);
-                setSaveBanner(null);
-                setErrors([]);
-              }}
-              aria-label="Pilih satker yang dinilai"
-              className="min-w-[280px] max-w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a]"
-            >
-              {allowedSatkers.map((sat) => {
-                const parent = getParentUpg2Satker(sat);
-                return (
-                  <option key={sat.uniqueId} value={sat.uniqueId}>
-                    [{sat.upgLevel}] {sat.namaSatker}
-                    {parent ? ` — ${parent.namaSatker}` : ''}
-                  </option>
+          <div className="divide-y divide-[#edf2f7] lg:max-h-[640px] lg:overflow-y-auto thin-scrollbar">
+            {mandatory15Risks.map((riskItem, idx) => {
+              const code = riskItem.kodeRisiko;
+              const isSelected = activeRiskLib?.kodeRisiko === code;
+              const d =
+                riskDrafts[code] ??
+                createEmptyRiskDraft(
+                  code,
+                  idx,
+                  activeSatker.upgLevel,
+                  riskItem,
+                  year
                 );
-              })}
-            </select>
-          </div>
-        )}
 
-        {/* Progress Bar */}
-        <div className="mb-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-            <span className="font-semibold text-[#334155]">
-              Satker: <b className="text-[#0f294a]">{activeSatker.namaSatker}</b> (
-              {activeSatker.upgLevel})
-            </span>
-            <span
-              className={`font-mono-num font-bold ${
-                hasMetMinRisks ? 'text-[#137a45]' : 'text-[#9a6500]'
-              }`}
-            >
-              Dipilih: {selectedRiskCodes.length} / min. {MIN_REQUIRED_RISKS}{' '}
-              risiko ({progressPct}%)
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
-            <div
-              className={`h-full rounded-full transition-all duration-200 ${
-                hasMetMinRisks ? 'bg-[#198754]' : 'bg-[#d99116]'
-              }`}
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
+              const inhScoreItem =
+                d.inherentProb !== '' && d.inherentImpact !== ''
+                  ? Number(d.inherentProb) * Number(d.inherentImpact)
+                  : null;
+              const inhCatItem = getMatrixRiskCategory(
+                riskMatrix,
+                d.inherentProb,
+                d.inherentImpact
+              );
 
-        {/* Dropdown Pemilihan Risiko dari Pustaka Aktif */}
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[280px] flex-1 flex flex-col gap-1.5">
-            <label className="text-[12px] font-bold text-[#475569]">
-              Pilih Risiko dari Pustaka Aktif (Slot Antrean Ke-
-              {selectedRiskCodes.length + 1}){' '}
-              <span className="text-[#dc3545]">*</span>
-            </label>
-            <select
-              value={
-                unselectedRisks.some((r) => r.kodeRisiko === riskPickerValue)
-                  ? riskPickerValue
-                  : ''
-              }
-              onChange={(e) => setRiskPickerValue(e.target.value)}
-              className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
-            >
-              <option value="">
-                {unselectedRisks.length === 0
-                  ? '-- Semua risiko aktif di Pustaka sudah dipilih --'
-                  : `-- Pilih Risiko Aktif (${unselectedRisks.length} tersedia) --`}
-              </option>
-              {unselectedRisks.map((risk) => (
-                <option key={risk.kodeRisiko} value={risk.kodeRisiko}>
-                  [{risk.kodeRisiko}] ({risk.prosesBisnis} · {risk.lingkupSatker}){' '}
-                  {risk.peristiwaRisiko}
-                </option>
-              ))}
-            </select>
-          </div>
+              const resScoreItem =
+                d.residualProb !== '' && d.residualImpact !== ''
+                  ? Number(d.residualProb) * Number(d.residualImpact)
+                  : null;
+              const resCatItem = getMatrixRiskCategory(
+                riskMatrix,
+                d.residualProb,
+                d.residualImpact
+              );
 
-          <button
-            type="button"
-            disabled={!riskPickerValue}
-            onClick={() => handleAddOrFocusRisk(riskPickerValue, true)}
-            className="inline-flex h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0d559f] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Tambah Risiko</span>
-          </button>
+              const ctrlDone = d.controls.filter(
+                (c) =>
+                  c.klaimEfektivitas !== 'Belum Dinilai' &&
+                  c.buktiKlaim.trim().length > 0
+              ).length;
+              const ctrlTotal = d.controls.length;
 
-          <button
-            type="button"
-            onClick={() => setLibraryOpen(true)}
-            className="inline-flex h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#08a9c4] bg-white px-4 text-[13px] font-semibold text-[#0796b0] transition-colors hover:bg-[#f0fbfd] whitespace-nowrap"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>Lihat Pustaka Risiko ({activeLibraryItems.length})</span>
-          </button>
-        </div>
+              const isSlideItemComplete =
+                activeSlide === 1
+                  ? inhScoreItem !== null
+                  : activeSlide === 2
+                    ? ctrlTotal > 0 && ctrlDone === ctrlTotal
+                    : resScoreItem !== null;
 
-        {/* Antrean Risiko Terpilih (Slot 1..N) */}
-        {selectedRiskCodes.length > 0 && (
-          <div className="mt-4 border-t border-[#e8eef5] pt-3.5">
-            <div className="mb-2 text-[12px] font-bold text-[#475569]">
-              Daftar Antrean Risiko Terpilih (Klik untuk mengisi Bagian B, C, D):
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {selectedRiskCodes.map((code, idx) => {
-                const isActive = code === activeRiskCode;
-                const d = riskDrafts[code];
-                const isDone =
-                  d &&
-                  d.inherentProb !== '' &&
-                  d.inherentImpact !== '' &&
-                  d.residualProb !== '' &&
-                  d.residualImpact !== '' &&
-                  d.controls.every((c) => c.buktiKlaim.trim().length > 0);
-                return (
-                  <div
-                    key={code}
-                    className={`inline-flex items-center overflow-hidden rounded-lg border text-[12px] transition-colors ${
-                      isActive
-                        ? 'border-[#0B2E59] bg-[#0B2E59] text-white'
-                        : isDone
-                          ? 'border-[#b7e2cb] bg-[#edf8f2] text-[#135c35]'
-                          : 'border-[#dce5f0] bg-[#f8fafc] text-[#1e293b]'
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setActiveRiskCode(code)}
+                  className={`w-full cursor-pointer px-4 py-3 text-left transition-colors duration-150 ${
+                    isSelected
+                      ? 'bg-[#edf5fe]'
+                      : isSlideItemComplete
+                        ? 'bg-[#fafefc] hover:bg-[#f1faf5]'
+                        : 'bg-white hover:bg-[#f8fafc]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <div className="flex min-w-0 items-center gap-1.5 text-[#64748b]">
+                      <span
+                        className={`font-mono-num font-bold ${
+                          isSelected ? 'text-[#0B2E59]' : 'text-[#1762b5]'
+                        }`}
+                      >
+                        {code}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{riskItem.prosesBisnis}</span>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1 font-mono-num text-[11px] font-bold">
+                      {isSlideItemComplete && (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#198754]" />
+                      )}
+                      {activeSlide === 1 && (
+                        <span
+                          className={
+                            inhScoreItem !== null
+                              ? 'text-[#0f294a]'
+                              : 'font-medium text-[#94a3b8]'
+                          }
+                        >
+                          {inhScoreItem !== null
+                            ? `${inhScoreItem} · ${getCategoryDisplayLabel(inhCatItem)}`
+                            : 'Belum'}
+                        </span>
+                      )}
+
+                      {activeSlide === 2 && (
+                        <span
+                          className={
+                            ctrlDone === ctrlTotal && ctrlTotal > 0
+                              ? 'text-[#137a45]'
+                              : ctrlDone > 0
+                                ? 'text-[#9a6500]'
+                                : 'font-medium text-[#94a3b8]'
+                          }
+                        >
+                          {ctrlDone}/{ctrlTotal}
+                        </span>
+                      )}
+
+                      {activeSlide === 3 && (
+                        <span
+                          className={
+                            resScoreItem !== null
+                              ? 'text-[#0f294a]'
+                              : 'font-medium text-[#94a3b8]'
+                          }
+                        >
+                          {resScoreItem !== null
+                            ? `${inhScoreItem ?? '?'}→${resScoreItem} · ${getCategoryDisplayLabel(resCatItem)}`
+                            : 'Belum'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <p
+                    className={`mt-1 mb-0 text-[12.5px] leading-snug line-clamp-2 ${
+                      isSelected
+                        ? 'font-bold text-[#0B2E59]'
+                        : 'font-semibold text-[#1e293b]'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setActiveRiskCode(code)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 font-semibold"
-                    >
-                      <span className="font-mono-num opacity-80">
-                        #{idx + 1}
-                      </span>
-                      <span className="font-mono-num font-bold">{code}</span>
-                      {isDone && (
-                        <CheckCircle2
-                          className={`h-3.5 w-3.5 ${
-                            isActive ? 'text-[#86efac]' : 'text-[#198754]'
-                          }`}
-                        />
+                    {riskItem.peristiwaRisiko}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* RIGHT PANE: KONTEN SLIDE AKTIF UNTUK RISIKO TERPILIH (STRUKTUR SERAGAM DI KE-3 SLIDE) */}
+        {activeRiskLib && (
+          <div className="min-w-0">
+            <section className="overflow-hidden rounded-xl border border-[#dce5f0] bg-white">
+              {/* BAND 1: HEADER PROFIL RISIKO (IDENTIK DI SLIDE 1, 2, DAN 3) */}
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e8eef5] px-6 py-5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#64748b]">
+                    <span className="font-mono-num font-bold text-[#0B2E59]">
+                      {activeRiskLib.kodeRisiko}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-[#1762b5]">
+                      {activeRiskLib.prosesBisnis}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeRiskLib.subproses}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeRiskLib.lingkupSatker}</span>
+                  </div>
+
+                  <h3 className="mt-2 mb-0 text-[16px] font-bold leading-snug text-[#0f294a] text-balance">
+                    {activeRiskLib.peristiwaRisiko}
+                  </h3>
+                  <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-[#475569]">
+                    {activeRiskLib.deskripsi}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activeSlotIndex <= 0}
+                    onClick={() => goToRiskIndex(activeSlotIndex - 1)}
+                    aria-label="Risiko sebelumnya"
+                    className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeSlotIndex >= mandatory15Risks.length - 1}
+                    onClick={() => goToRiskIndex(activeSlotIndex + 1)}
+                    aria-label="Risiko berikutnya"
+                    className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* BAND 2: KONTEKS 2-KOLOM SERAGAM DI SEMUA SLIDE */}
+              <div className="grid grid-cols-1 divide-y divide-[#e8eef5] border-b border-[#e8eef5] bg-[#fafcff] md:grid-cols-2 md:divide-x md:divide-y-0">
+                {activeSlide === 1 && (
+                  <>
+                    <div className="px-6 py-4">
+                      <div className="text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                        Penyebab Utama
+                      </div>
+                      <p className="mt-1 mb-0 text-[13px] leading-relaxed text-[#1e293b]">
+                        {activeRiskLib.penyebabUtama}
+                      </p>
+                    </div>
+                    <div className="px-6 py-4">
+                      <div className="text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                        Dampak Potensial
+                      </div>
+                      <p className="mt-1 mb-0 text-[13px] leading-relaxed text-[#1e293b]">
+                        {activeRiskLib.dampakPotensial}
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                {activeSlide === 2 && (
+                  <>
+                    <div className="px-6 py-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                          <Lock className="h-3.5 w-3.5 text-[#1762b5]" />
+                          <span>Paket Mandatory Control</span>
+                        </span>
+                        <span className="font-mono-num text-[11.5px] font-bold text-[#1762b5]">
+                          {activeDraft.controls.length} Kontrol Wajib
+                        </span>
+                      </div>
+                      <p className="mt-1 mb-0 text-[13px] font-semibold leading-relaxed text-[#0f294a]">
+                        {activeMappingInfo?.slotTitle}
+                      </p>
+                    </div>
+                    <div className="px-6 py-4">
+                      <div className="text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                        Keterkaitan Kontrol dengan Risiko
+                      </div>
+                      <p className="mt-1 mb-0 text-[13px] leading-relaxed text-[#1e293b]">
+                        {activeMappingInfo?.rationale}
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                {activeSlide === 3 && (
+                  <>
+                    <div className="px-6 py-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                          Hasil Slide 1 — Risiko Inherent
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSlide(1)}
+                          className="cursor-pointer text-[11.5px] font-semibold text-[#1762b5] hover:underline"
+                        >
+                          Edit di Slide 1
+                        </button>
+                      </div>
+                      {inherentScore !== null ? (
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="font-mono-num text-[13.5px] font-bold text-[#0f294a]">
+                            P: {activeDraft.inherentProb} × D:{' '}
+                            {activeDraft.inherentImpact} = {inherentScore} / 25
+                          </span>
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${getCategoryBadgeClass(
+                              inherentCategory
+                            )}`}
+                          >
+                            {getCategoryDisplayLabel(inherentCategory)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="mt-1.5 text-[12.5px] font-medium text-[#9a6500]">
+                          Risiko Inherent pada Slide 1 belum diisi.
+                        </div>
                       )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRisk(code)}
-                      aria-label={`Hapus risiko ${code}`}
-                      className={`cursor-pointer border-l px-2 py-1.5 transition-colors ${
-                        isActive
-                          ? 'border-white/20 hover:bg-white/15'
-                          : 'border-[#dce5f0] hover:bg-[#fee2e2] hover:text-[#b91c1c]'
+                    </div>
+
+                    <div className="px-6 py-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-bold tracking-wide text-[#52647a]">
+                          Hasil Slide 2 — Kontrol Berjalan ({activeDraft.controls.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSlide(2)}
+                          className="cursor-pointer text-[11.5px] font-semibold text-[#1762b5] hover:underline"
+                        >
+                          Edit di Slide 2
+                        </button>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {activeDraft.controls.map((c, idx) => (
+                          <span
+                            key={c.controlCode ?? idx}
+                            className={`rounded border px-2 py-0.5 text-[11px] font-bold ${getClaimBadgeClass(
+                              c.klaimEfektivitas
+                            )}`}
+                          >
+                            <span className="font-mono-num">{c.controlCode}</span>:{' '}
+                            {c.klaimEfektivitas}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* BAND 3: ISI PENILAIAN UTAMA PER SLIDE */}
+              {activeSlide === 1 && (
+                <div className="px-6 py-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+                        A
+                      </span>
+                      <div>
+                        <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                          Bagian A — Penilaian Risiko Inherent (Sebelum Kontrol)
+                        </h2>
+                        <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
+                          Pilih tingkat Probabilitas (1–5) dan Dampak (1–5). Skor
+                          Matriks 5×5 (1–25) dihitung otomatis.
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] font-bold ${
+                        isPartBFilled ? 'text-[#137a45]' : 'text-[#64748b]'
                       }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      {isPartBFilled && <CheckCircle2 className="h-3.5 w-3.5" />}
+                      <span>{isPartBFilled ? 'Terisi' : 'Belum Lengkap'}</span>
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
 
-      {/* FORM B, C, D UNTUK RISIKO AKTIF */}
-      {!activeRiskLib ? (
-        <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-5 py-10 text-center text-[13.5px] text-[#64748b]">
-          Silakan pilih risiko dari dropdown pada <b>Bagian A</b> lalu klik{' '}
-          <b>Tambah Risiko</b> untuk mulai mengisi Penilaian Inherent (Bagian B),
-          Kontrol Berjalan Otomatis (Bagian C), dan Penilaian Residual (Bagian D).
-        </div>
-      ) : (
-        <>
-          {/* Banner Risiko Sedang Diisi */}
-          <div
-            ref={activeRiskBannerRef}
-            className="rounded-xl border border-[#cfe0f5] bg-[#f4f8fe] px-5 py-4"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#475569]">
-                  <span className="font-mono-num rounded-md bg-[#0B2E59] px-2.5 py-0.5 font-bold text-white">
-                    Slot Pilihan Ke-{activeSlotIndex + 1} · {activeRiskLib.kodeRisiko}
-                  </span>
-                  <span className="font-semibold text-[#0f294a]">
-                    {activeRiskLib.prosesBisnis}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{activeRiskLib.subproses}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#1762b5]">
-                    {activeRiskLib.lingkupSatker}
-                  </span>
-                </div>
-                <h3 className="mt-2 mb-0 text-[15px] font-bold text-[#0f294a]">
-                  {activeRiskLib.peristiwaRisiko}
-                </h3>
-                <p className="mt-1 mb-0 text-[12.5px] text-[#475569]">
-                  {activeRiskLib.deskripsi}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={activeSlotIndex <= 0}
-                  onClick={() =>
-                    setActiveRiskCode(selectedRiskCodes[activeSlotIndex - 1])
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>Sebelumnya</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={activeSlotIndex >= selectedRiskCodes.length - 1}
-                  onClick={() =>
-                    setActiveRiskCode(selectedRiskCodes[activeSlotIndex + 1])
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <span>Berikutnya</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* BAGIAN B: PENILAIAN RISIKO INHERENT */}
-          <section className="rounded-xl border border-[#dce5f0] bg-white p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
-                  B
-                </span>
-                <div>
-                  <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
-                    Bagian B — Penilaian Risiko Inherent (Sebelum Kontrol)
-                  </h2>
-                  <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
-                    Pilih tingkat Probabilitas (1–5) dan Dampak (1–5). Skor
-                    Matriks 5×5 (1–25) dihitung otomatis.
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`text-[12px] font-bold ${
-                  isPartBFilled ? 'text-[#137a45]' : 'text-[#64748b]'
-                }`}
-              >
-                {isPartBFilled ? 'Terisi' : 'Belum Lengkap'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[#475569]">
-                  Probabilitas Inherent (1–5){' '}
-                  <span className="text-[#dc3545]">*</span>
-                </label>
-                <select
-                  value={activeDraft.inherentProb}
-                  onChange={(e) =>
-                    updateActiveDraft((d) => ({
-                      ...d,
-                      inherentProb:
-                        e.target.value === '' ? '' : Number(e.target.value),
-                    }))
-                  }
-                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
-                >
-                  <option value="">-- Pilih Level Probabilitas --</option>
-                  {PROBABILITY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[#475569]">
-                  Dampak Inherent (1–5){' '}
-                  <span className="text-[#dc3545]">*</span>
-                </label>
-                <select
-                  value={activeDraft.inherentImpact}
-                  onChange={(e) =>
-                    updateActiveDraft((d) => ({
-                      ...d,
-                      inherentImpact:
-                        e.target.value === '' ? '' : Number(e.target.value),
-                    }))
-                  }
-                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
-                >
-                  <option value="">-- Pilih Level Dampak --</option>
-                  {IMPACT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-2.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
-                    Skor Inherent (Matriks 5×5)
-                  </div>
-                  <div className="font-mono-num mt-0.5 text-[22px] font-extrabold text-[#0f294a]">
-                    {inherentScore !== null ? `${inherentScore} / 25` : '—'}
-                  </div>
-                </div>
-                <span
-                  className={`rounded-lg border px-3 py-1 text-[12px] font-bold ${getCategoryBadgeClass(
-                    inherentCategory
-                  )}`}
-                >
-                  {getCategoryDisplayLabel(inherentCategory)}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* BAGIAN C: KONTROL BERJALAN — TERINTEGRASI OTOMATIS */}
-          <section className="rounded-xl border border-[#dce5f0] bg-white p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
-                  C
-                </span>
-                <div>
-                  <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
-                    Bagian C — Kontrol Berjalan (Terintegrasi Otomatis)
-                  </h2>
-                  <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
-                    Kotak 1 terisi otomatis dari Skema Antrean Slot Ke-
-                    {activeSlotIndex + 1}; Kotak 2 menampilkan 3 opsi kontrol
-                    non-mandatory spesifik kode <b>{activeRiskLib.kodeRisiko}</b>.
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`text-[12px] font-bold ${
-                  isPartCFilled ? 'text-[#137a45]' : 'text-[#9a6500]'
-                }`}
-              >
-                {isPartCFilled
-                  ? 'Bukti Kontrol Mandatory Terisi'
-                  : 'Lengkapi Bukti Dukung Kontrol Mandatory'}
-              </span>
-            </div>
-
-            {/* KOTAK 1: KONTROL MANDATORY OTOMATIS */}
-            <div className="rounded-xl border border-[#badbcc] bg-[#f4fbf7] p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-[#137a45]" />
-                  <h3 className="m-0 text-[14px] font-bold text-[#135c35]">
-                    Kotak 1 — Kontrol Mandatory Otomatis ({activeSlotInfo?.slotLabel})
-                  </h3>
-                </div>
-                <span className="rounded-md bg-[#198754] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  {activeSlotInfo?.slotTitle}
-                </span>
-              </div>
-
-              <p className="mt-0 mb-3 text-[12px] text-[#196f41]">
-                Dialokasikan otomatis oleh sistem (tidak dipilih manual).{' '}
-                {activeSatker.upgLevel === 'UPG Tingkat 2' &&
-                  activeSlotIndex === 5 &&
-                  'Termasuk kewajiban khusus UPG Tingkat II (2.1.4 Sosialisasi Wilayah Hukum).'}
-              </p>
-
-              <div className="space-y-3">
-                {activeDraft.controls.map((ctrl, idx) => (
-                  <div
-                    key={ctrl.controlCode ?? idx}
-                    className="rounded-xl border border-[#cde6d7] bg-white p-4"
-                  >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#edf2f7] pb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-num rounded bg-[#0B2E59] px-2 py-0.5 text-[11px] font-bold text-white">
-                          {ctrl.controlCode}
-                        </span>
-                        <span className="text-[13.5px] font-bold text-[#0f294a]">
-                          {ctrl.controlName}
-                        </span>
-                      </div>
-                      {typeof ctrl.weight === 'number' && ctrl.weight > 0 && (
-                        <span className="font-mono-num rounded bg-[#e3f5eb] px-2 py-0.5 text-[11px] font-bold text-[#137a45]">
-                          Bobot PPG: {ctrl.weight}%
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-1">
-                      <div className="flex flex-col gap-1">
-                        <label className="text-[11.5px] font-bold text-[#475569]">
-                          Status Efektivitas
-                        </label>
-                        <select
-                          value={ctrl.klaimEfektivitas}
-                          onChange={(e) =>
-                            updateControl(idx, {
-                              klaimEfektivitas: e.target
-                                .value as ControlEffectivenessClaim,
-                            })
-                          }
-                          className="h-[38px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-semibold text-[#1e293b]"
-                        >
-                          {CLAIM_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <label className="text-[11.5px] font-bold text-[#475569]">
-                          Periode Pelaksanaan
-                        </label>
-                        <select
-                          value={ctrl.periode}
-                          onChange={(e) =>
-                            updateControl(idx, {
-                              periode: e.target.value as QuarterPeriod,
-                            })
-                          }
-                          className="h-[38px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b]"
-                        >
-                          {PERIOD_OPTIONS.map((p) => (
-                            <option key={p} value={p}>
-                              {p} {ctrl.tahun}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <label className="text-[11.5px] font-bold text-[#475569]">
-                          Bukti Dukung (Tautan Drive / No. SK / Dokumen){' '}
-                          <span className="text-[#dc3545]">*</span>
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={ctrl.buktiKlaim}
-                            onChange={(e) =>
-                              updateControl(idx, { buktiKlaim: e.target.value })
-                            }
-                            placeholder="https://drive.mahkamahagung.go.id/... atau SK No..."
-                            className="h-[38px] w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] text-[#1e293b]"
-                          />
-                          {ctrl.buktiKlaim.startsWith('https://') && (
-                            <a
-                              href={ctrl.buktiKlaim}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label="Buka tautan bukti"
-                              className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-[#1762b5] hover:bg-[#e8f2fc]"
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-col gap-1">
-                      <label className="text-[11.5px] font-bold text-[#475569]">
-                        Catatan Pelaksanaan (Opsional)
+                  <div className="grid grid-cols-1 items-end gap-4 xl:grid-cols-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[12px] font-bold text-[#475569]">
+                        Probabilitas Inherent (1–5){' '}
+                        <span className="text-[#dc3545]">*</span>
                       </label>
-                      <input
-                        type="text"
-                        value={ctrl.catatanKlaim}
+                      <select
+                        value={activeDraft.inherentProb}
                         onChange={(e) =>
-                          updateControl(idx, { catatanKlaim: e.target.value })
+                          handleUpdateInherent({
+                            inherentProb:
+                              e.target.value === ''
+                                ? ''
+                                : Number(e.target.value),
+                          })
                         }
-                        placeholder="Ringkasan realisasi kegiatan, tanggal pelaksanaan, atau keterangan bukti..."
-                        className="h-[36px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] text-[#1e293b]"
-                      />
+                        className="h-[42px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                      >
+                        <option value="">-- Pilih Level Probabilitas --</option>
+                        {PROBABILITY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            {/* KOTAK 2: KONTROL NON-MANDATORY OPSIONAL */}
-            <div className="rounded-xl border border-[#cfe0f5] bg-[#f8fbff] p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#1762b5]" />
-                  <h3 className="m-0 text-[14px] font-bold text-[#0f294a]">
-                    Kotak 2 — Kontrol Non-Mandatory Opsional (Khusus{' '}
-                    {activeRiskLib.kodeRisiko})
-                  </h3>
-                </div>
-                <span className="font-mono-num text-[11.5px] font-semibold text-[#475569]">
-                  {
-                    activeDraft.nonMandatoryControls.filter((c) => c.checked)
-                      .length
-                  }{' '}
-                  / {activeDraft.nonMandatoryControls.length} opsi dipilih
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                {activeDraft.nonMandatoryControls.map((nm, idx) => (
-                  <div
-                    key={nm.nama}
-                    className={`rounded-xl border p-3.5 transition-colors ${
-                      nm.checked
-                        ? 'border-[#1762b5] bg-white'
-                        : 'border-[#dce5f0] bg-white/80'
-                    }`}
-                  >
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={nm.checked}
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[12px] font-bold text-[#475569]">
+                        Dampak Inherent (1–5){' '}
+                        <span className="text-[#dc3545]">*</span>
+                      </label>
+                      <select
+                        value={activeDraft.inherentImpact}
                         onChange={(e) =>
-                          updateNonMandatory(idx, { checked: e.target.checked })
+                          handleUpdateInherent({
+                            inherentImpact:
+                              e.target.value === ''
+                                ? ''
+                                : Number(e.target.value),
+                          })
                         }
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#1762b5]"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-bold text-[#0f294a]">
-                          {idx + 1}. {nm.nama}
+                        className="h-[42px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                      >
+                        <option value="">-- Pilih Level Dampak --</option>
+                        {IMPACT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-2.5">
+                      <div>
+                        <div className="text-[11px] font-semibold text-[#64748b]">
+                          Skor Inherent (Matriks 5×5)
                         </div>
-                        <div className="mt-0.5 text-[11.5px] text-[#137a45]">
-                          Saran Bukti Dukung: {nm.buktiDukung}
+                        <div className="font-mono-num mt-0.5 text-[22px] font-extrabold leading-tight text-[#0f294a]">
+                          {inherentScore !== null ? `${inherentScore} / 25` : '—'}
                         </div>
                       </div>
-                    </label>
+                      <span
+                        className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-bold whitespace-nowrap ${getCategoryBadgeClass(
+                          inherentCategory
+                        )}`}
+                      >
+                        {getCategoryDisplayLabel(inherentCategory)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
-                    {nm.checked && (
-                      <div className="mt-2.5 pl-7">
-                        <input
-                          type="text"
-                          value={nm.tautanBukti}
-                          onChange={(e) =>
-                            updateNonMandatory(idx, {
-                              tautanBukti: e.target.value,
-                            })
-                          }
-                          placeholder={`Masukkan tautan / keterangan ${nm.buktiDukung}...`}
-                          className="h-[36px] w-full rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 text-[12.5px] text-[#1e293b]"
-                        />
+              {activeSlide === 2 && (
+                <div className="px-6 py-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+                        B
+                      </span>
+                      <div>
+                        <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                          Bagian B — Penilaian Kontrol Wajib ({activeRiskLib.kodeRisiko})
+                        </h2>
+                        <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
+                          Lengkapi Status Efektivitas, Periode Pelaksanaan, Bukti
+                          Dukung, dan Catatan untuk setiap kontrol terpetakan.
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono-num text-[12px] font-bold ${
+                        activeControlsDoneCount === activeDraft.controls.length
+                          ? 'text-[#137a45]'
+                          : 'text-[#64748b]'
+                      }`}
+                    >
+                      {activeControlsDoneCount === activeDraft.controls.length && (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {activeControlsDoneCount}/{activeDraft.controls.length} Lengkap
+                      </span>
+                    </span>
+                  </div>
+
+                  {/* Daftar Seragam Kontrol Wajib */}
+                  <div className="overflow-hidden rounded-lg border border-[#dce5f0] bg-white divide-y divide-[#e8eef5]">
+                    {activeDraft.controls.map((ctrl, idx) => (
+                      <div key={ctrl.controlCode ?? idx} className="p-4">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="font-mono-num shrink-0 text-[12px] font-bold text-[#1762b5]">
+                              {ctrl.controlCode}
+                            </span>
+                            <span aria-hidden="true" className="text-[#cbd5e1]">
+                              ·
+                            </span>
+                            <span className="text-[13.5px] font-bold text-[#0f294a]">
+                              {ctrl.controlName}
+                            </span>
+                          </div>
+                          <span className="font-mono-num shrink-0 text-[11.5px] font-semibold text-[#64748b]">
+                            {typeof ctrl.weight === 'number' && ctrl.weight > 0
+                              ? `Bobot PPG ${ctrl.weight}%`
+                              : 'Kontrol Pendalaman'}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[11.5px] font-semibold text-[#475569]">
+                              Status Efektivitas
+                            </label>
+                            <select
+                              value={ctrl.klaimEfektivitas}
+                              onChange={(e) =>
+                                updateControl(idx, {
+                                  klaimEfektivitas: e.target
+                                    .value as ControlEffectivenessClaim,
+                                })
+                              }
+                              className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-semibold text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                            >
+                              {CLAIM_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[11.5px] font-semibold text-[#475569]">
+                              Periode Pelaksanaan
+                            </label>
+                            <select
+                              value={ctrl.periode}
+                              onChange={(e) =>
+                                updateControl(idx, {
+                                  periode: e.target.value as QuarterPeriod,
+                                })
+                              }
+                              className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                            >
+                              {PERIOD_OPTIONS.map((p) => (
+                                <option key={p} value={p}>
+                                  {p} {ctrl.tahun}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[11.5px] font-semibold text-[#475569]">
+                              Bukti Dukung <span className="text-[#dc3545]">*</span>
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={ctrl.buktiKlaim}
+                                onChange={(e) =>
+                                  updateControl(idx, { buktiKlaim: e.target.value })
+                                }
+                                placeholder="Tautan Drive / No. SK..."
+                                className="h-[40px] w-full rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                              />
+                              {(() => {
+                                const safeUrl = normalizeExternalUrl(ctrl.buktiKlaim);
+                                if (!safeUrl) return null;
+                                return (
+                                  <a
+                                    href={safeUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="Buka tautan bukti"
+                                    className="grid h-[40px] w-[40px] shrink-0 place-items-center rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-[#1762b5] transition-colors hover:bg-[#e8f2fc]"
+                                  >
+                                    <ExternalLink className="h-4 w-4" />
+                                  </a>
+                                );
+                              })()}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[11.5px] font-semibold text-[#475569]">
+                              Catatan
+                            </label>
+                            <input
+                              type="text"
+                              value={ctrl.catatanKlaim}
+                              onChange={(e) =>
+                                updateControl(idx, { catatanKlaim: e.target.value })
+                              }
+                              placeholder="Keterangan pelaksanaan..."
+                              className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Kontrol Non-Mandatory Opsional (Diisi Sendiri oleh Satker) */}
+                  <div className="space-y-3 border-t border-[#e8eef5] pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1762b5]" />
+                        <div>
+                          <div className="text-[13.5px] font-bold text-[#0f294a]">
+                            Kontrol Non-Mandatory Opsional — Diisi Sendiri oleh Satker ({activeRiskLib.kodeRisiko})
+                          </div>
+                          <p className="m-0 mt-0.5 text-[11.5px] text-[#64748b]">
+                            Opsional: tambahkan dan isi pengendalian tambahan sesuai inisiatif Satker di luar kontrol wajib.
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={addNonMandatory}
+                        className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#f0f6fe] px-3 text-[12px] font-bold text-[#1762b5] transition-colors hover:bg-[#e1eefc] whitespace-nowrap"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Tambah Kontrol</span>
+                      </button>
+                    </div>
+
+                    {activeDraft.nonMandatoryControls.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-[#cbd5e1] bg-[#fafcff] px-4 py-3.5 text-[12.5px] text-[#64748b]">
+                        Belum ada Kontrol Non-Mandatory yang diisi oleh Satker untuk{' '}
+                        <b className="text-[#0f294a]">{activeRiskLib.kodeRisiko}</b>.
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden rounded-lg border border-[#dce5f0] bg-white divide-y divide-[#e8eef5]">
+                        {activeDraft.nonMandatoryControls.map((nm, idx) => (
+                          <div key={nm.id ?? idx} className="p-4">
+                            <div className="mb-3 flex flex-wrap items-center gap-2.5">
+                              <span className="font-mono-num shrink-0 text-[12px] font-bold text-[#1762b5]">
+                                Non-Mand #{idx + 1}
+                              </span>
+                              <input
+                                type="text"
+                                value={nm.nama}
+                                onChange={(e) =>
+                                  updateNonMandatory(idx, {
+                                    nama: e.target.value,
+                                  })
+                                }
+                                placeholder="Tulis nama / uraian kontrol tambahan yang dilaksanakan Satker..."
+                                aria-label={`Nama kontrol non-mandatory ${idx + 1}`}
+                                className="h-[38px] min-w-[220px] flex-1 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeNonMandatory(idx)}
+                                aria-label={`Hapus kontrol non-mandatory ${idx + 1}`}
+                                className="inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 text-[12px] font-semibold text-[#64748b] transition-colors hover:border-[#f5c2c7] hover:bg-[#fde8e8] hover:text-[#b4232c] whitespace-nowrap"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Hapus</span>
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11.5px] font-semibold text-[#475569]">
+                                  Status Efektivitas
+                                </label>
+                                <select
+                                  value={nm.klaimEfektivitas ?? 'Belum Dinilai'}
+                                  onChange={(e) =>
+                                    updateNonMandatory(idx, {
+                                      klaimEfektivitas: e.target
+                                        .value as ControlEffectivenessClaim,
+                                    })
+                                  }
+                                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-semibold text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                                >
+                                  {CLAIM_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11.5px] font-semibold text-[#475569]">
+                                  Periode Pelaksanaan
+                                </label>
+                                <select
+                                  value={nm.periode ?? 'Triwulan I'}
+                                  onChange={(e) =>
+                                    updateNonMandatory(idx, {
+                                      periode: e.target.value as QuarterPeriod,
+                                    })
+                                  }
+                                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                                >
+                                  {PERIOD_OPTIONS.map((p) => (
+                                    <option key={p} value={p}>
+                                      {p} {nm.tahun ?? year}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11.5px] font-semibold text-[#475569]">
+                                  Bukti Dukung
+                                </label>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={nm.tautanBukti}
+                                    onChange={(e) =>
+                                      updateNonMandatory(idx, {
+                                        tautanBukti: e.target.value,
+                                      })
+                                    }
+                                    placeholder={
+                                      nm.buktiDukung
+                                        ? `Contoh: ${nm.buktiDukung}`
+                                        : 'Tautan Drive / No. SK / Dokumen...'
+                                    }
+                                    className="h-[40px] w-full rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                                  />
+                                  {(() => {
+                                    const safeUrl = normalizeExternalUrl(
+                                      nm.tautanBukti
+                                    );
+                                    if (!safeUrl) return null;
+                                    return (
+                                      <a
+                                        href={safeUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Buka tautan bukti non-mandatory"
+                                        className="grid h-[40px] w-[40px] shrink-0 place-items-center rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-[#1762b5] transition-colors hover:bg-[#e8f2fc]"
+                                      >
+                                        <ExternalLink className="h-4 w-4" />
+                                      </a>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11.5px] font-semibold text-[#475569]">
+                                  Catatan
+                                </label>
+                                <input
+                                  type="text"
+                                  value={nm.catatan ?? ''}
+                                  onChange={(e) =>
+                                    updateNonMandatory(idx, {
+                                      catatan: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Keterangan pelaksanaan kontrol..."
+                                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* BAGIAN D: PENILAIAN RISIKO RESIDUAL */}
-          <section className="rounded-xl border border-[#dce5f0] bg-white p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#e8eef5] pb-3">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
-                  D
-                </span>
-                <div>
-                  <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
-                    Bagian D — Penilaian Risiko Residual (Setelah Kontrol Berjalan)
-                  </h2>
-                  <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
-                    Evaluasi sisa Probabilitas (1–5) dan Dampak (1–5) setelah
-                    Kontrol Mandatory &amp; Non-Mandatory diterapkan.
-                  </p>
                 </div>
-              </div>
-              <span
-                className={`text-[12px] font-bold ${
-                  isPartDFilled ? 'text-[#137a45]' : 'text-[#64748b]'
-                }`}
-              >
-                {isPartDFilled ? 'Terisi' : 'Belum Lengkap'}
-              </span>
-            </div>
+              )}
 
-            <div className="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[#475569]">
-                  Probabilitas Residual (1–5){' '}
-                  <span className="text-[#dc3545]">*</span>
-                </label>
-                <select
-                  value={activeDraft.residualProb}
-                  onChange={(e) =>
-                    updateActiveDraft((d) => ({
-                      ...d,
-                      residualProb:
-                        e.target.value === '' ? '' : Number(e.target.value),
-                    }))
-                  }
-                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
-                >
-                  <option value="">-- Pilih Level Probabilitas --</option>
-                  {PROBABILITY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[#475569]">
-                  Dampak Residual (1–5){' '}
-                  <span className="text-[#dc3545]">*</span>
-                </label>
-                <select
-                  value={activeDraft.residualImpact}
-                  onChange={(e) =>
-                    updateActiveDraft((d) => ({
-                      ...d,
-                      residualImpact:
-                        e.target.value === '' ? '' : Number(e.target.value),
-                    }))
-                  }
-                  className="h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b]"
-                >
-                  <option value="">-- Pilih Level Dampak --</option>
-                  {IMPACT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-2.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
-                    Skor Residual (Matriks 5×5)
+              {activeSlide === 3 && (
+                <div className="px-6 py-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e8f2fc] text-[12px] font-extrabold text-[#1762b5]">
+                        C
+                      </span>
+                      <div>
+                        <h2 className="m-0 text-[15px] font-bold text-[#0f294a]">
+                          Bagian C — Penilaian Risiko Residual (Setelah Kontrol Berjalan)
+                        </h2>
+                        <p className="m-0 mt-0.5 text-[12px] text-[#64748b]">
+                          Evaluasi sisa Probabilitas (1–5) dan Dampak (1–5) setelah
+                          Kontrol Mandatory &amp; Non-Mandatory diterapkan.
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] font-bold ${
+                        isPartDFilled ? 'text-[#137a45]' : 'text-[#64748b]'
+                      }`}
+                    >
+                      {isPartDFilled && <CheckCircle2 className="h-3.5 w-3.5" />}
+                      <span>{isPartDFilled ? 'Terisi' : 'Belum Lengkap'}</span>
+                    </span>
                   </div>
-                  <div className="font-mono-num mt-0.5 text-[22px] font-extrabold text-[#0f294a]">
-                    {residualScore !== null ? `${residualScore} / 25` : '—'}
+
+                  <div className="grid grid-cols-1 items-end gap-4 xl:grid-cols-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[12px] font-bold text-[#475569]">
+                        Probabilitas Residual (1–5){' '}
+                        <span className="text-[#dc3545]">*</span>
+                      </label>
+                      <select
+                        value={activeDraft.residualProb}
+                        onChange={(e) =>
+                          updateActiveDraft((d) => ({
+                            ...d,
+                            residualProb:
+                              e.target.value === ''
+                                ? ''
+                                : Number(e.target.value),
+                            residualAutoSynced: false,
+                          }))
+                        }
+                        className="h-[42px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                      >
+                        <option value="">-- Pilih Level Probabilitas --</option>
+                        {PROBABILITY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[12px] font-bold text-[#475569]">
+                        Dampak Residual (1–5){' '}
+                        <span className="text-[#dc3545]">*</span>
+                      </label>
+                      <select
+                        value={activeDraft.residualImpact}
+                        onChange={(e) =>
+                          updateActiveDraft((d) => ({
+                            ...d,
+                            residualImpact:
+                              e.target.value === ''
+                                ? ''
+                                : Number(e.target.value),
+                            residualAutoSynced: false,
+                          }))
+                        }
+                        className="h-[42px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] text-[#1e293b] transition-colors hover:border-[#94a3b8]"
+                      >
+                        <option value="">-- Pilih Level Dampak --</option>
+                        {IMPACT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex min-h-[66px] items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-[#f8fafc] px-4 py-2.5">
+                      <div>
+                        <div className="text-[11px] font-semibold text-[#64748b]">
+                          Skor Residual (Matriks 5×5)
+                        </div>
+                        <div className="font-mono-num mt-0.5 text-[22px] font-extrabold leading-tight text-[#0f294a]">
+                          {residualScore !== null ? `${residualScore} / 25` : '—'}
+                        </div>
+                      </div>
+                      <span
+                        className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-bold whitespace-nowrap ${getCategoryBadgeClass(
+                          residualCategory
+                        )}`}
+                      >
+                        {getCategoryDisplayLabel(residualCategory)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bar Penyesuaian Kontrol & Perbandingan Nilai */}
+                  <div className="rounded-lg border border-[#dce5f0] bg-[#fafcff] px-4 py-3 text-[12.5px] space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <span className="text-[#334155]">
+                        <b className="text-[#0f294a]">Penyesuaian Hasil Kontrol:</b>{' '}
+                        {recommendedResidual.summaryText}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isPartBFilled && (
+                          <button
+                            type="button"
+                            onClick={handleApplyRecommendedForActive}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11.5px] font-bold transition-colors whitespace-nowrap ${
+                              isResidualOutOfSyncWithRecommendation
+                                ? 'border-[#1762b5] bg-[#1762b5] text-white hover:bg-[#0d559f]'
+                                : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]'
+                            }`}
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>Terapkan Rekomendasi</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleApplyRecommendedForAll15}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#1762b5] transition-colors hover:bg-[#f0f6fe] whitespace-nowrap"
+                        >
+                          <span>Sesuaikan Semua (15)</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {inherentScore !== null && residualScore !== null && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8eef5] pt-2 text-[12px]">
+                        <span className="text-[#475569]">
+                          Penurunan Risiko:{' '}
+                          <b className="font-mono-num text-[#0f294a]">
+                            Inherent {inherentScore} (
+                            {getCategoryDisplayLabel(inherentCategory)})
+                          </b>{' '}
+                          →{' '}
+                          <b className="font-mono-num text-[#137a45]">
+                            Residual {residualScore} (
+                            {getCategoryDisplayLabel(residualCategory)})
+                          </b>
+                        </span>
+                        <span className="font-mono-num font-bold text-[#1762b5]">
+                          Selisih:{' '}
+                          {inherentScore - residualScore >= 0
+                            ? `-${inherentScore - residualScore}`
+                            : `+${Math.abs(inherentScore - residualScore)}`}{' '}
+                          poin
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
-                <span
-                  className={`rounded-lg border px-3 py-1 text-[12px] font-bold ${getCategoryBadgeClass(
-                    residualCategory
-                  )}`}
-                >
-                  {getCategoryDisplayLabel(residualCategory)}
-                </span>
-              </div>
-            </div>
+              )}
 
-            {inherentScore !== null && residualScore !== null && (
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[12.5px]">
-                <span className="text-[#475569]">
-                  Perbandingan Penurunan Risiko:{' '}
-                  <b className="font-mono-num text-[#0f294a]">
-                    Inherent {inherentScore} ({getCategoryDisplayLabel(inherentCategory)})
-                  </b>{' '}
-                  →{' '}
-                  <b className="font-mono-num text-[#137a45]">
-                    Residual {residualScore} ({getCategoryDisplayLabel(residualCategory)})
-                  </b>
-                </span>
-                <span className="font-mono-num font-bold text-[#1762b5]">
-                  Selisih: {inherentScore - residualScore >= 0 ? `-${inherentScore - residualScore}` : `+${Math.abs(inherentScore - residualScore)}`} poin
-                </span>
-              </div>
-            )}
-          </section>
+              {/* BAND 4: FOOTER KARTU SERAGAM DI SEMUA SLIDE */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e8eef5] bg-[#fcfdff] px-6 py-3">
+                <div className="flex flex-wrap items-center gap-3 font-mono-num text-[12px] text-[#64748b]">
+                  <span>
+                    Progres Slide {activeSlide}:{' '}
+                    <b className="text-[#0f294a]">{currentSlideLabelDesc}</b>
+                  </span>
+                  {activeSlide === 3 && (
+                    <>
+                      <span aria-hidden="true" className="text-[#cbd5e1]">
+                        |
+                      </span>
+                      <span className="font-bold text-[#137a45]">
+                        Rendah {progressStats.resRendah}
+                      </span>
+                      <span aria-hidden="true" className="text-[#cbd5e1]">
+                        ·
+                      </span>
+                      <span className="font-bold text-[#9a6500]">
+                        Moderat {progressStats.resModerat}
+                      </span>
+                      <span aria-hidden="true" className="text-[#cbd5e1]">
+                        ·
+                      </span>
+                      <span className="font-bold text-[#b45309]">
+                        Tinggi {progressStats.resTinggi}
+                      </span>
+                      <span aria-hidden="true" className="text-[#cbd5e1]">
+                        ·
+                      </span>
+                      <span className="font-bold text-[#b4232c]">
+                        Ekstrem {progressStats.resEkstrem}
+                      </span>
+                    </>
+                  )}
+                </div>
 
-          {/* Tambah Risiko Berikutnya & Simpan */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-white p-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {unselectedRisks.length > 0 && (
-                <>
-                  <select
-                    value={nextRiskPickerValue}
-                    onChange={(e) => setNextRiskPickerValue(e.target.value)}
-                    aria-label="Tambah cepat risiko berikutnya"
-                    className="h-[40px] max-w-[340px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 text-[12.5px] text-[#1e293b]"
-                  >
-                    <option value="">
-                      + Lanjut ke Risiko Slot Ke-{selectedRiskCodes.length + 1}...
-                    </option>
-                    {unselectedRisks.map((r) => (
-                      <option key={r.kodeRisiko} value={r.kodeRisiko}>
-                        [{r.kodeRisiko}] {r.peristiwaRisiko}
-                      </option>
-                    ))}
-                  </select>
+                {activeSlotIndex < mandatory15Risks.length - 1 && (
                   <button
                     type="button"
-                    disabled={!nextRiskPickerValue}
-                    onClick={() => handleAddOrFocusRisk(nextRiskPickerValue, true)}
-                    className="inline-flex h-[40px] cursor-pointer items-center gap-1 rounded-lg border border-[#1762b5] bg-white px-3.5 text-[12.5px] font-semibold text-[#1762b5] hover:bg-[#f0f6fc] disabled:cursor-not-allowed disabled:opacity-45"
+                    onClick={() => goToRiskIndex(activeSlotIndex + 1)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#f0f6fe] px-3.5 py-1.5 text-[12px] font-semibold text-[#1762b5] transition-colors hover:bg-[#e1eefc] whitespace-nowrap"
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>Tambah &amp; Isi</span>
+                    <span>
+                      Lanjut ke {mandatory15Risks[activeSlotIndex + 1]?.kodeRisiko}
+                    </span>
+                    <ChevronRight className="h-4 w-4" />
                   </button>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onNavigateDashboard}
-                className="h-[40px] cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-4 text-[13px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
-              >
-                Kembali ke Dashboard
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                className="inline-flex h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#198754] bg-[#198754] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#157347]"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Simpan Penilaian Risiko ({selectedRiskCodes.length})</span>
-              </button>
-            </div>
+                )}
+              </div>
+            </section>
           </div>
-        </>
-      )}
+        )}
+      </div>
+
+      {/* BOTTOM SLIDE STEPPER & SAVE BAR */}
+      <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f0] bg-white px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-[#475569]">
+          <button
+            type="button"
+            onClick={onNavigateDashboard}
+            className="h-[38px] shrink-0 cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-4 text-[12.5px] font-semibold text-[#334155] transition-colors hover:bg-[#f8fafc] whitespace-nowrap"
+          >
+            Kembali ke Dashboard
+          </button>
+          <span className="hidden text-[#cbd5e1] sm:inline">|</span>
+          <span className="font-mono-num text-[12px]">
+            Inherent <b className="text-[#0f294a]">{progressStats.inherentDone}/15</b> · Kontrol{' '}
+            <b className="text-[#0f294a]">
+              {progressStats.controlsFilled}/{progressStats.totalControls}
+            </b>{' '}
+            · Residual <b className="text-[#0f294a]">{progressStats.residualDone}/15</b>
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={activeSlide === 1}
+            onClick={() =>
+              setActiveSlide((prev) => (prev > 1 ? ((prev - 1) as SlideId) : 1))
+            }
+            className="inline-flex h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-4 text-[13px] font-semibold text-[#334155] transition-colors hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>Sebelumnya</span>
+          </button>
+
+          {activeSlide < 3 ? (
+            <button
+              type="button"
+              onClick={() =>
+                setActiveSlide((prev) =>
+                  prev < 3 ? ((prev + 1) as SlideId) : 3
+                )
+              }
+              className="inline-flex h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#1762b5] bg-[#1762b5] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#0d559f] whitespace-nowrap"
+            >
+              <span>Selanjutnya</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSave}
+              className="inline-flex h-[40px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-[#198754] bg-[#198754] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#157347] whitespace-nowrap"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Simpan Penilaian Risiko ({mandatory15Risks.length})</span>
+            </button>
+          )}
+        </div>
+      </footer>
 
       <RiskLibraryModal
         open={libraryOpen}
         riskLibrary={riskLibrary}
-        initialRiskCode={activeRiskCode || activeLibraryItems[0]?.kodeRisiko}
+        initialRiskCode={activeRiskLib?.sourceKodeRisiko}
         onClose={() => setLibraryOpen(false)}
-        onSelectRisk={(code) => handleAddOrFocusRisk(code, true)}
       />
 
       <RiskMatrixConfigModal
