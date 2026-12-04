@@ -5,6 +5,7 @@ export type PageId =
   | 'ppg-risiko'
   | 'ppg-dashboard'
   | 'ppg-evaluasi'
+  | 'ppg-monev'
   | 'ppg-laporan';
 
 export type UserRole =

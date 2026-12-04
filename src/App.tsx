@@ -8,6 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { AuditKinerjaPage } from './components/pages/AuditKinerjaPage';
 import { DashboardPPGPage } from './components/pages/DashboardPPGPage';
 import { EvaluasiPPGPage } from './components/pages/EvaluasiPPGPage';
+import { MonevPPGPage } from './components/pages/MonevPPGPage';
 import { PengawasanRegulerPage } from './components/pages/PengawasanRegulerPage';
 import { PenilaianRisikoPage } from './components/pages/PenilaianRisikoPage';
 import { PustakaRisikoPage } from './components/pages/PustakaRisikoPage';
@@ -23,7 +24,9 @@ import {
 } from './data/ppgData';
 import { INITIAL_UNIFIED_RISK_LIBRARY } from './data/unifiedRiskLibrary';
 import {
+  AnnualEvalSatkerRecord,
   AuditKinerjaItem,
+  MonevSatkerRecord,
   PageId,
   PengawasanRegulerItem,
   PpgSatkerEvalRecord,
@@ -47,6 +50,8 @@ interface PersistedState {
   assessments: RiskAssessmentRecord[];
   riskMatrix: RiskMatrixConfig;
   ppgEvaluations: Record<string, PpgSatkerEvalRecord>;
+  monevRecords: Record<string, MonevSatkerRecord>;
+  annualRecords: Record<string, AnnualEvalSatkerRecord>;
   pengawasanReguler: PengawasanRegulerItem[];
   auditKinerja: AuditKinerjaItem[];
   riskActivityMode: RiskActivityMode;
@@ -79,6 +84,8 @@ function loadInitialState(): PersistedState {
     assessments: [],
     riskMatrix: createDefaultRiskMatrix(),
     ppgEvaluations: {},
+    monevRecords: {},
+    annualRecords: {},
     pengawasanReguler: INITIAL_PENGAWASAN_REGULER,
     auditKinerja: INITIAL_AUDIT_KINERJA,
     riskActivityMode: 'Monitoring',
@@ -113,6 +120,8 @@ function loadInitialState(): PersistedState {
         ? parsed.riskMatrix
         : fallback.riskMatrix,
       ppgEvaluations: parsed.ppgEvaluations ?? {},
+      monevRecords: parsed.monevRecords ?? {},
+      annualRecords: parsed.annualRecords ?? {},
       pengawasanReguler: Array.isArray(parsed.pengawasanReguler)
         ? parsed.pengawasanReguler
         : fallback.pengawasanReguler,
@@ -152,7 +161,7 @@ export default function App() {
   const [activePage, setActivePage] = useState<PageId>(() =>
     getDefaultPageForRole(initial.userRole)
   );
-  const [year] = useState<string>(initial.year);
+  const [year, setYear] = useState<string>(initial.year);
   const [riskLibrary, setRiskLibrary] = useState<UnifiedRiskItem[]>(
     initial.riskLibrary
   );
@@ -165,6 +174,12 @@ export default function App() {
   const [ppgEvaluations, setPpgEvaluations] = useState<
     Record<string, PpgSatkerEvalRecord>
   >(initial.ppgEvaluations);
+  const [monevRecords, setMonevRecords] = useState<
+    Record<string, MonevSatkerRecord>
+  >(initial.monevRecords);
+  const [annualRecords, setAnnualRecords] = useState<
+    Record<string, AnnualEvalSatkerRecord>
+  >(initial.annualRecords);
   const [pengawasanReguler, setPengawasanReguler] = useState<
     PengawasanRegulerItem[]
   >(initial.pengawasanReguler);
@@ -184,6 +199,9 @@ export default function App() {
   const [evalTargetSatkerId, setEvalTargetSatkerId] = useState<string | null>(
     null
   );
+  const [monevTargetSatkerName, setMonevTargetSatkerName] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     try {
@@ -196,6 +214,8 @@ export default function App() {
         assessments,
         riskMatrix,
         ppgEvaluations,
+        monevRecords,
+        annualRecords,
         pengawasanReguler,
         auditKinerja,
         riskActivityMode,
@@ -214,6 +234,8 @@ export default function App() {
     assessments,
     riskMatrix,
     ppgEvaluations,
+    monevRecords,
+    annualRecords,
     pengawasanReguler,
     auditKinerja,
     riskActivityMode,
@@ -274,6 +296,20 @@ export default function App() {
     }));
   };
 
+  const handleSaveMonev = (record: MonevSatkerRecord) => {
+    setMonevRecords((prev) => ({
+      ...prev,
+      [record.key]: record,
+    }));
+  };
+
+  const handleSaveAnnualRecord = (record: AnnualEvalSatkerRecord) => {
+    setAnnualRecords((prev) => ({
+      ...prev,
+      [record.key]: record,
+    }));
+  };
+
   const handleUpdatePengawasan = (updated: PengawasanRegulerItem) => {
     setPengawasanReguler((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
@@ -286,29 +322,53 @@ export default function App() {
     );
   };
 
-  const canViewEvaluatorPages =
-    userRole === 'Evaluator (UPG Pusat)' ||
-    userRole === 'Evaluator (UPG Tingkat 2)';
+  const isPusatEvaluator = userRole === 'Evaluator (UPG Pusat)';
+  const isUpg2Evaluator = userRole === 'Evaluator (UPG Tingkat 2)';
+  const canViewEvaluatorPages = isPusatEvaluator || isUpg2Evaluator;
 
   const handleRoleChange = (nextRole: UserRole) => {
     setUserRole(nextRole);
     setRiskEditTarget(null);
     setEvalTargetSatkerId(null);
+    setMonevTargetSatkerName(null);
     setActivePage(getDefaultPageForRole(nextRole));
   };
 
   const handleNavigate = (page: PageId) => {
-    if (!canViewEvaluatorPages && (page === 'ppg-pustaka' || page === 'ppg-evaluasi')) {
+    if (
+      !canViewEvaluatorPages &&
+      (page === 'ppg-pustaka' ||
+        page === 'ppg-evaluasi' ||
+        page === 'ppg-monev')
+    ) {
       setActivePage('ppg-risiko');
       return;
     }
-    if (canViewEvaluatorPages && page === 'ppg-laporan') {
+    if (isUpg2Evaluator && page === 'ppg-pustaka') {
+      setActivePage('ppg-risiko');
+      return;
+    }
+    if (
+      isUpg2Evaluator &&
+      (page === 'ppg-evaluasi' || page === 'ppg-laporan')
+    ) {
+      setMonevTargetSatkerName(null);
+      setActivePage('ppg-monev');
+      return;
+    }
+    if (
+      isPusatEvaluator &&
+      (page === 'ppg-laporan' || page === 'ppg-monev')
+    ) {
       setActivePage('ppg-evaluasi');
       return;
     }
-    if (canViewEvaluatorPages && page === 'ppg-risiko') {
-      setActivePage(userRole === 'Evaluator (UPG Pusat)' ? 'ppg-pustaka' : 'ppg-dashboard');
+    if (isPusatEvaluator && page === 'ppg-risiko') {
+      setActivePage('ppg-pustaka');
       return;
+    }
+    if (page === 'ppg-monev') {
+      setMonevTargetSatkerName(null);
     }
     if (page !== 'ppg-risiko') {
       setRiskEditTarget(null);
@@ -320,9 +380,17 @@ export default function App() {
     satkerUniqueId: string,
     riskCode?: string
   ) => {
-    if (canViewEvaluatorPages) {
+    if (isPusatEvaluator) {
       setEvalTargetSatkerId(satkerUniqueId);
       setActivePage('ppg-evaluasi');
+      return;
+    }
+    if (isUpg2Evaluator && satkerUniqueId !== activeUpg2Id) {
+      const targetSatker = MASTER_SATKER_LIST.find(
+        (s) => s.uniqueId === satkerUniqueId
+      );
+      setMonevTargetSatkerName(targetSatker?.namaSatker ?? null);
+      setActivePage('ppg-monev');
       return;
     }
     setRiskEditTarget({ satkerUniqueId, riskCode });
@@ -330,34 +398,58 @@ export default function App() {
   };
 
   const handleOpenNewRiskForm = () => {
-    if (canViewEvaluatorPages) {
+    if (isPusatEvaluator) {
       return;
     }
     setRiskEditTarget(
       userRole === 'Evaluatan (satker)'
         ? { satkerUniqueId: activeSatkerId }
-        : null
+        : isUpg2Evaluator
+          ? { satkerUniqueId: activeUpg2Id }
+          : null
     );
     setActivePage('ppg-risiko');
   };
 
   const handleEvaluateSatker = (satkerUniqueId: string) => {
+    if (isUpg2Evaluator) {
+      const targetSatker = MASTER_SATKER_LIST.find(
+        (s) => s.uniqueId === satkerUniqueId
+      );
+      setMonevTargetSatkerName(targetSatker?.namaSatker ?? null);
+      setActivePage('ppg-monev');
+      return;
+    }
     setEvalTargetSatkerId(satkerUniqueId);
-    setActivePage(canViewEvaluatorPages ? 'ppg-evaluasi' : 'ppg-laporan');
+    setActivePage(isPusatEvaluator ? 'ppg-evaluasi' : 'ppg-laporan');
   };
 
   const effectivePage: PageId = (() => {
     if (
       !canViewEvaluatorPages &&
-      (activePage === 'ppg-pustaka' || activePage === 'ppg-evaluasi')
+      (activePage === 'ppg-pustaka' ||
+        activePage === 'ppg-evaluasi' ||
+        activePage === 'ppg-monev')
     ) {
       return 'ppg-risiko';
     }
-    if (canViewEvaluatorPages && activePage === 'ppg-laporan') {
+    if (isUpg2Evaluator && activePage === 'ppg-pustaka') {
+      return 'ppg-risiko';
+    }
+    if (
+      isUpg2Evaluator &&
+      (activePage === 'ppg-evaluasi' || activePage === 'ppg-laporan')
+    ) {
+      return 'ppg-monev';
+    }
+    if (
+      isPusatEvaluator &&
+      (activePage === 'ppg-laporan' || activePage === 'ppg-monev')
+    ) {
       return 'ppg-evaluasi';
     }
-    if (canViewEvaluatorPages && activePage === 'ppg-risiko') {
-      return userRole === 'Evaluator (UPG Pusat)' ? 'ppg-pustaka' : 'ppg-dashboard';
+    if (isPusatEvaluator && activePage === 'ppg-risiko') {
+      return 'ppg-pustaka';
     }
     return activePage;
   })();
@@ -438,6 +530,7 @@ export default function App() {
                     setActiveUpg2Id(e.target.value);
                     setRiskEditTarget(null);
                     setEvalTargetSatkerId(null);
+                    setMonevTargetSatkerName(null);
                   }}
                   aria-label="Pilih wilayah UPG Tingkat 2"
                   className="max-w-[230px] rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12.5px] font-semibold text-[#0f294a] transition-colors hover:border-[#94a3b8] focus:bg-white focus:outline-none"
@@ -601,6 +694,20 @@ export default function App() {
               onBatchUpdateRiskVerification={handleBatchUpdateRiskVerification}
               onSavePpgEvaluation={handleSavePpgEvaluation}
               onOpenRiskFormForSatker={handleOpenRiskFormForSatker}
+            />
+          )}
+
+          {effectivePage === 'ppg-monev' && (
+            <MonevPPGPage
+              year={year}
+              onYearChange={setYear}
+              userRole={userRole}
+              activeUpg2Id={activeUpg2Id}
+              initialSatkerName={monevTargetSatkerName}
+              monevRecords={monevRecords}
+              annualRecords={annualRecords}
+              onSaveMonev={handleSaveMonev}
+              onSaveAnnualRecord={handleSaveAnnualRecord}
             />
           )}
         </div>

@@ -24,15 +24,15 @@ export function Sidebar({
   onNavigate,
 }: SidebarProps) {
   const [ppgOpen, setPpgOpen] = useState(true);
-  const isEvaluator =
-    userRole === 'Evaluator (UPG Pusat)' ||
-    userRole === 'Evaluator (UPG Tingkat 2)';
+  const isPusatEvaluator = userRole === 'Evaluator (UPG Pusat)';
+  const isUpg2Evaluator = userRole === 'Evaluator (UPG Tingkat 2)';
 
   const isPpgActive =
     activePage === 'ppg-pustaka' ||
     activePage === 'ppg-risiko' ||
     activePage === 'ppg-dashboard' ||
     activePage === 'ppg-evaluasi' ||
+    activePage === 'ppg-monev' ||
     activePage === 'ppg-laporan';
 
   const navBtnClass = (isActive: boolean) =>
@@ -123,7 +123,7 @@ export function Sidebar({
                 Pengendalian Gratifikasi
               </div>
 
-              {isEvaluator ? (
+              {isPusatEvaluator ? (
                 <>
                   <button
                     type="button"
@@ -150,6 +150,35 @@ export function Sidebar({
                   >
                     <ClipboardCheck className="h-3.5 w-3.5 shrink-0 opacity-90" />
                     <span>Evaluasi PPG</span>
+                  </button>
+                </>
+              ) : isUpg2Evaluator ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ppg-risiko')}
+                    className={subBtnClass(activePage === 'ppg-risiko')}
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                    <span>Penilaian Risiko Gratifikasi</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ppg-dashboard')}
+                    className={subBtnClass(activePage === 'ppg-dashboard')}
+                  >
+                    <LayoutDashboard className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                    <span>Dashboard PPG</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('ppg-monev')}
+                    className={subBtnClass(activePage === 'ppg-monev')}
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                    <span>Monev PPG</span>
                   </button>
                 </>
               ) : (

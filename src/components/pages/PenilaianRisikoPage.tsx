@@ -449,24 +449,17 @@ export function PenilaianRisikoPage({
   onNavigateDashboard,
 }: PenilaianRisikoPageProps) {
   const isSatkerRole = userRole === 'Evaluatan (satker)';
-  const isEvaluatorRole =
-    userRole === 'Evaluator (UPG Pusat)' ||
-    userRole === 'Evaluator (UPG Tingkat 2)';
+  const isPusatEvaluator = userRole === 'Evaluator (UPG Pusat)';
   const isUpg2Evaluator = userRole === 'Evaluator (UPG Tingkat 2)';
-  const allowedUpgLevels: UpgLevel[] = isUpg2Evaluator
-    ? ['UPG Tingkat 3']
-    : UPG_LEVELS;
+  const allowedUpgLevels: UpgLevel[] = UPG_LEVELS;
 
   const effectiveUpg2Id =
     UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === activeUpg2Id)?.uniqueId ??
     DEFAULT_UPG2_SATKER_ID;
 
-  const allowedSatkers = isUpg2Evaluator
-    ? MASTER_SATKER_LIST.filter(
-        (s) =>
-          s.upgLevel === 'UPG Tingkat 3' && s.parentSatkerId === effectiveUpg2Id
-      )
-    : MASTER_SATKER_LIST.filter((s) => allowedUpgLevels.includes(s.upgLevel));
+  const allowedSatkers = MASTER_SATKER_LIST.filter((s) =>
+    allowedUpgLevels.includes(s.upgLevel)
+  );
 
   const [selectedEvaluatorSatkerId, setSelectedEvaluatorSatkerId] =
     useState<string>(() => {
@@ -499,6 +492,12 @@ export function PenilaianRisikoPage({
       return (
         MASTER_SATKER_LIST.find((s) => s.uniqueId === activeSatkerId) ??
         MASTER_SATKER_LIST[0]
+      );
+    }
+    if (isUpg2Evaluator) {
+      return (
+        UPG_TINGKAT_2_LIST.find((s) => s.uniqueId === effectiveUpg2Id) ??
+        UPG_TINGKAT_2_LIST[0]
       );
     }
     return (
@@ -1380,7 +1379,7 @@ export function PenilaianRisikoPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {isEvaluatorRole && (
+              {isPusatEvaluator && (
                 <select
                   value={activeSatker.uniqueId}
                   onChange={(e) => {

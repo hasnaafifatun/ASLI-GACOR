@@ -57,6 +57,7 @@ interface MonevPPGPageProps {
   onYearChange: (year: string) => void;
   userRole: UserRole;
   activeUpg2Id?: string;
+  initialSatkerName?: string | null;
   monevRecords: Record<string, MonevSatkerRecord>;
   annualRecords: Record<string, AnnualEvalSatkerRecord>;
   onSaveMonev: (record: MonevSatkerRecord) => void;
@@ -179,6 +180,7 @@ export function MonevPPGPage({
   onYearChange,
   userRole,
   activeUpg2Id,
+  initialSatkerName,
   monevRecords,
   annualRecords,
   onSaveMonev,
@@ -267,6 +269,22 @@ export function MonevPPGPage({
     setDetailKupangSatkerId(null);
     setIsEditing(false);
   }, [activeUpg2.uniqueId]);
+
+  useEffect(() => {
+    if (!isKupangEvaluator) return;
+    if (!initialSatkerName) {
+      setDetailKupangSatkerId(null);
+      setIsEditing(false);
+      return;
+    }
+    const match = activeWilayahSatkers.find(
+      (s) => s.namaSatker.toLowerCase() === initialSatkerName.toLowerCase()
+    );
+    if (match) {
+      setDetailKupangSatkerId(match.uniqueId);
+      setIsEditing(false);
+    }
+  }, [isKupangEvaluator, initialSatkerName, activeWilayahSatkers]);
 
   // Derived Wilayah rows & KPI summary
   const kupangComputed = useMemo(() => {
@@ -623,11 +641,10 @@ export function MonevPPGPage({
             </div>
             <div>
               <h1 className="m-0 text-[21px] font-extrabold tracking-tight text-[#0f294a] leading-snug">
-                Evaluasi PPG
+                Monitoring dan Evaluasi (Monev) PPG
               </h1>
               <p className="m-0 mt-0.5 text-[13px] font-medium text-[#52647a]">
-                Evaluasi Tahunan Pengendalian Gratifikasi – Wilayah{' '}
-                {activeUpg2.namaSatker}
+                Pengendalian Gratifikasi – Wilayah {activeUpg2.namaSatker}
               </p>
             </div>
           </div>

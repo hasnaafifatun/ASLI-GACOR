@@ -57,6 +57,12 @@ export const PAGE_META: Record<
     subtitle:
       'Verifikasi Risiko Pilihan Satker & Kalkulator Nilai Perolehan PPG (1.1 – 7.2)',
   },
+  'ppg-monev': {
+    title: 'Monitoring dan Evaluasi (Monev) PPG',
+    crumb: 'PPG / Monev PPG',
+    subtitle:
+      'Monitoring dan Evaluasi Program Pengendalian Gratifikasi Wilayah Kerja',
+  },
   'ppg-laporan': {
     title: 'Laporan Hasil PPG',
     crumb: 'PPG / Laporan Hasil PPG',
