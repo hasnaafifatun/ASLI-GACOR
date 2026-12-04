@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowRight,
   ClipboardCheck,
   Edit3,
   ExternalLink,
@@ -210,21 +209,56 @@ function evaluateDraftRisk(
   };
 }
 
-function readLocalDraftSummary(satkerUniqueId: string): {
-  started: number;
+function readDetailedDraftMetrics(
+  satker: MasterSatker,
+  recommendedRisks: UnifiedRiskItem[],
+  riskMatrix: RiskMatrixConfig
+): {
+  saved: number;
   complete: number;
+  effective: number;
+  mandatory: number;
+  highOrExtremeResidual: number;
 } {
-  const parsed = readRawDraftMap(satkerUniqueId);
-  if (!parsed) return { started: 0, complete: 0 };
-  let started = 0;
-  let complete = 0;
-  Object.values(parsed).forEach((d) => {
-    if (!d || typeof d !== 'object') return;
-    const ev = evaluateDraftRisk(d, 0);
-    if (ev.started) started += 1;
-    if (ev.complete) complete += 1;
+  const rawMap = readRawDraftMap(satker.uniqueId);
+  const res = {
+    saved: 0,
+    complete: 0,
+    effective: 0,
+    mandatory: 0,
+    highOrExtremeResidual: 0,
+  };
+  if (!rawMap) return res;
+
+  recommendedRisks.forEach((riskItem, idx) => {
+    const entry = rawMap[riskItem.kodeRisiko];
+    if (!entry || typeof entry !== 'object') return;
+    const mappedCtrls = getMandatoryControlsForRisk(
+      riskItem.kodeRisiko,
+      idx,
+      satker.upgLevel
+    ).controls;
+    const ev = evaluateDraftRisk(entry, mappedCtrls.length);
+    if (!ev.started) return;
+
+    res.saved += 1;
+    if (ev.complete) res.complete += 1;
+    res.mandatory += ev.controls.length;
+    res.effective += ev.controls.filter(
+      (c) => c.klaimEfektivitas === 'Efektif'
+    ).length;
+
+    const resCat = getMatrixRiskCategory(
+      riskMatrix,
+      isValidLevel(entry.residualProb) ? entry.residualProb : '',
+      isValidLevel(entry.residualImpact) ? entry.residualImpact : ''
+    );
+    if (resCat === 'Tinggi' || resCat === 'Ekstrim/Sangat Tinggi') {
+      res.highOrExtremeResidual += 1;
+    }
   });
-  return { started, complete };
+
+  return res;
 }
 
 function WastitamaHeroBrand() {
@@ -356,6 +390,77 @@ function ControlStackPanel({
   );
 }
 
+interface SegmentedChartItem {
+  label: string;
+  color: string;
+  count: number;
+}
+
+function SegmentedStatusChart({
+  title,
+  items,
+  total,
+  withDivider = false,
+}: {
+  title: string;
+  items: SegmentedChartItem[];
+  total: number;
+  withDivider?: boolean;
+}) {
+  return (
+    <div
+      className={
+        withDivider
+          ? 'border-t border-[#d8e6e9] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5'
+          : 'border-t border-[#d8e6e9] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5'
+      }
+    >
+      <h3 className="m-0 mb-3 text-[16px] font-bold tracking-[-0.02em] text-[#15324b]">
+        {title}
+      </h3>
+      <div
+        className="my-4 flex h-[9px] w-full gap-[3px] overflow-hidden rounded-full bg-[#dce7eb]"
+        aria-hidden="true"
+      >
+        {total > 0 &&
+          items.map((item) => {
+            if (!item.count) return null;
+            return (
+              <span
+                key={item.label}
+                className="block h-full origin-left rounded-full transition-all duration-500"
+                style={{
+                  flex: item.count,
+                  backgroundColor: item.color,
+                }}
+              />
+            );
+          })}
+      </div>
+      <div className="grid gap-1.5 text-[12px] text-[#355366]">
+        {items.map((item) => {
+          const pct = total > 0 ? Math.round((item.count * 100) / total) : 0;
+          return (
+            <div
+              key={item.label}
+              className="grid grid-cols-[9px_1fr_auto] items-center gap-2"
+            >
+              <i
+                className="inline-block h-[7px] w-[7px] rounded-full"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className="text-[#536c7d]">{item.label}</span>
+              <b className="font-mono-num font-bold text-[#15324b] tabular-nums">
+                {item.count} ({pct}%)
+              </b>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 interface DashboardPPGPageProps {
   year: string;
   userRole: UserRole;
@@ -395,7 +500,6 @@ export function DashboardPPGPage({
 }: DashboardPPGPageProps) {
   void onOpenNewRiskForm;
   const isSatkerRole = userRole === 'Evaluatan (satker)';
-  const canEdit = false;
 
   const [upgFilter, setUpgFilter] = useState<string>('ALL');
   const [upg2Filter, setUpg2Filter] = useState<string>('ALL');
@@ -1097,20 +1201,49 @@ export function DashboardPPGPage({
     scopedSatkerIds.has(a.satkerUniqueId)
   );
 
+  const recommended15 = getRecommended15Risks(riskLibrary);
+
   const satkerRows = scopedSatkers.map((satker) => {
     const satkerAssessments = assessments.filter(
       (a) => a.satkerUniqueId === satker.uniqueId
     );
-    const completedCount = satkerAssessments.filter(
+    const hasSavedAssessments = satkerAssessments.length > 0;
+    const savedCompletedCount = satkerAssessments.filter(
       isRiskAssessmentComplete
     ).length;
+
+    const draftMetrics = !hasSavedAssessments
+      ? readDetailedDraftMetrics(satker, recommended15, riskMatrix)
+      : null;
+
+    const jumlahRisiko = hasSavedAssessments
+      ? satkerAssessments.length
+      : (draftMetrics?.saved ?? 0);
+    const completedCount = hasSavedAssessments
+      ? savedCompletedCount
+      : (draftMetrics?.complete ?? 0);
+
     const allComplete =
+      hasSavedAssessments &&
       satkerAssessments.length >= MIN_REQUIRED_RISKS &&
-      completedCount === satkerAssessments.length;
+      savedCompletedCount === satkerAssessments.length;
+
     const statusPenilaian: 'SELESAI' | 'BELUM SELESAI' = allComplete
       ? 'SELESAI'
       : 'BELUM SELESAI';
+    const progressLabel:
+      | 'Selesai menilai'
+      | 'Sedang mengisi'
+      | 'Belum mengisi' = allComplete
+      ? 'Selesai menilai'
+      : jumlahRisiko > 0
+        ? 'Sedang mengisi'
+        : 'Belum mengisi';
+
     const evalRecord = ppgEvaluations[`${year}::${satker.uniqueId}`];
+    const hasEvalEntries = Boolean(
+      evalRecord && Object.keys(evalRecord.entries ?? {}).length > 0
+    );
     const skorPpg = computePpgScoreSummary(evalRecord?.entries).earnedScore;
     const statusMonitoring = deriveSatkerMonitoringStatus(
       evalRecord,
@@ -1119,21 +1252,29 @@ export function DashboardPPGPage({
 
     let efektifCount = 0;
     let totalControlCount = 0;
-    satkerAssessments.forEach((rec) => {
-      rec.controls.forEach((ctrl) => {
-        totalControlCount += 1;
-        if (ctrl.klaimEfektivitas === 'Efektif') efektifCount += 1;
+    if (hasSavedAssessments) {
+      satkerAssessments.forEach((rec) => {
+        rec.controls.forEach((ctrl) => {
+          totalControlCount += 1;
+          if (ctrl.klaimEfektivitas === 'Efektif') efektifCount += 1;
+        });
       });
-    });
+    } else if (draftMetrics) {
+      efektifCount = draftMetrics.effective;
+      totalControlCount = draftMetrics.mandatory;
+    }
 
     return {
       satker,
       assessments: satkerAssessments,
-      jumlahRisiko: satkerAssessments.length,
+      jumlahRisiko,
       completedCount,
       efektifCount,
       totalControlCount,
       statusPenilaian,
+      progressLabel,
+      hasSavedAssessments,
+      hasEvalEntries,
       skorPpg,
       statusMonitoring,
     };
@@ -1453,63 +1594,380 @@ export function DashboardPPGPage({
     </Modal>
   );
 
+  const isMonitoringMode = riskActivityMode === 'Monitoring';
+  const phaseBadgeText = isMonitoringMode
+    ? `${riskActivityMode} · ${riskMonitoringQuarter}`
+    : `${riskActivityMode} · ${year}`;
+
+  const renderEvaluatorToolbar = () => (
+    <div className="mb-6 flex flex-wrap items-center gap-4">
+      <div
+        className="flex flex-wrap gap-1 rounded-full bg-[#e4eff0] p-1"
+        role="group"
+        aria-label="Mode monev"
+      >
+        {(['Monitoring', 'Evaluasi'] as const).map((modeOption) => {
+          const active = riskActivityMode === modeOption;
+          return (
+            <button
+              key={modeOption}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChangeRiskActivityMode(modeOption)}
+              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-[#102b4e] text-white'
+                  : 'bg-transparent text-[#315169] hover:text-[#102b4e]'
+              }`}
+            >
+              {modeOption}
+            </button>
+          );
+        })}
+      </div>
+
+      <label className="inline-flex items-center gap-2.5 text-[14px] font-medium text-[#15324b]">
+        <span>Triwulan</span>
+        <select
+          value={riskMonitoringQuarter}
+          onChange={(e) =>
+            onChangeRiskMonitoringQuarter(e.target.value as QuarterPeriod)
+          }
+          aria-label="Pilih triwulan pelaksanaan"
+          className="rounded-[8px] border border-[#bed3d8] bg-white px-2.5 py-1.5 text-[14px] text-[#15324b] focus:border-[#238c80] focus:outline-none"
+        >
+          {QUARTER_OPTIONS.map((qtr) => (
+            <option key={qtr} value={qtr}>
+              {qtr}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <button
+        type="button"
+        onClick={handleExportGolKpk}
+        className="ml-auto inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#b6d5d3] bg-[#e1f2ef] px-4 py-2.5 text-[13.5px] font-bold text-[#12393d] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#cdeae5] whitespace-nowrap max-sm:ml-0"
+      >
+        <FileSpreadsheet className="h-4 w-4 text-[#158573]" />
+        <span>Ekspor Excel (GOL KPK)</span>
+      </button>
+    </div>
+  );
+
+  const renderEvaluatorTable = (
+    rowsToRender: typeof satkerRows,
+    emptyMessage: string,
+    actionLabel: 'Monev' | 'Evaluasi',
+    showUpgBadgeInSub: boolean
+  ) => {
+    const headings = isMonitoringMode
+      ? [
+          'No.',
+          'Satuan kerja',
+          'Progres penilaian risiko',
+          'Kontrol efektif',
+          'Status penilaian',
+          'Skor & status Monev',
+          'Aksi',
+        ]
+      : [
+          'No.',
+          'Satuan kerja',
+          'Skor & status Monev',
+          'Kontrol efektif',
+          'Status penilaian',
+          'Progres penilaian risiko',
+          'Aksi',
+        ];
+
+    return (
+      <div className="overflow-auto rounded-[12px] border border-[#d8e6e9] bg-white">
+        <table className="w-full min-w-[920px] border-collapse text-left">
+          <thead>
+            <tr className="bg-[#e8f1f4] text-[12px] font-bold tracking-[0.035em] text-[#334e64] uppercase">
+              {headings.map((heading) => (
+                <th key={heading} className="px-3.5 py-3.5 whitespace-nowrap">
+                  {heading}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rowsToRender.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={headings.length}
+                  className="px-4 py-8 text-center text-[14px] text-[#536c7d]"
+                >
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              rowsToRender.map((row, idx) => {
+                const denom = Math.max(
+                  row.hasSavedAssessments
+                    ? row.jumlahRisiko
+                    : TARGET_MANDATORY_RISKS,
+                  TARGET_MANDATORY_RISKS
+                );
+                const rowPct = Math.min(
+                  100,
+                  Math.round((row.completedCount * 100) / denom)
+                );
+                const parentUpg2 = showUpgBadgeInSub
+                  ? getParentUpg2Satker(row.satker)
+                  : undefined;
+
+                const subLocation = showUpgBadgeInSub
+                  ? row.satker.upgLevel === 'UPG Tingkat 3' && parentUpg2
+                    ? `${row.satker.upgLevel} · ${parentUpg2.namaSatker}`
+                    : `${row.satker.upgLevel}${row.satker.wilayah ? ` · ${row.satker.wilayah}` : ''}`
+                  : `${row.satker.upgLevel}${row.satker.wilayah ? ` · ${row.satker.wilayah}` : ''}`;
+
+                const progressCell = (
+                  <td className="px-3.5 py-3.5">
+                    <strong className="font-mono-num block text-[14px] font-bold text-[#15324b]">
+                      {row.completedCount} / {denom}
+                    </strong>
+                    <div
+                      className="mt-1.5 h-[5px] w-[90px] overflow-hidden rounded-[8px] bg-[#e1ebee]"
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="block h-full rounded-[8px] bg-[#208678]"
+                        style={{ width: `${rowPct}%` }}
+                      />
+                    </div>
+                    <span className="mt-1 block text-[12px] text-[#536c7d]">
+                      {row.jumlahRisiko}{' '}
+                      {row.hasSavedAssessments ? 'tersimpan' : 'draf'} · minimum{' '}
+                      {MIN_REQUIRED_RISKS}
+                    </span>
+                  </td>
+                );
+
+                const monevCell = (
+                  <td className="px-3.5 py-3.5">
+                    <strong className="font-mono-num block text-[14px] font-bold text-[#15324b]">
+                      {row.hasEvalEntries || row.skorPpg > 0
+                        ? `${row.skorPpg.toFixed(2)}%`
+                        : '—'}
+                    </strong>
+                    <span className="mt-0.5 block text-[12px] text-[#536c7d]">
+                      {row.statusMonitoring}
+                    </span>
+                  </td>
+                );
+
+                const statusBadgeClass =
+                  row.progressLabel === 'Selesai menilai'
+                    ? 'bg-[#dff3ea] text-[#1b6252]'
+                    : row.progressLabel === 'Sedang mengisi'
+                      ? 'bg-[#e6eef8] text-[#2c5282]'
+                      : 'bg-[#fff0dc] text-[#77501c]';
+
+                return (
+                  <tr
+                    key={row.satker.uniqueId}
+                    className="border-t border-[#e4edf0] transition-colors hover:bg-[#f4f9fa]"
+                  >
+                    <td className="font-mono-num px-3.5 py-3.5 text-[14px] text-[#536c7d]">
+                      {idx + 1}
+                    </td>
+                    <td className="min-w-[240px] px-3.5 py-3.5">
+                      <strong className="block text-[14px] font-bold text-[#15324b]">
+                        {row.satker.namaSatker}
+                      </strong>
+                      <span className="mt-0.5 block text-[12px] text-[#536c7d]">
+                        {subLocation}
+                      </span>
+                    </td>
+                    {isMonitoringMode ? progressCell : monevCell}
+                    <td className="font-mono-num px-3.5 py-3.5 text-[14px] font-medium text-[#15324b] whitespace-nowrap">
+                      {row.totalControlCount > 0
+                        ? `${row.efektifCount} / ${row.totalControlCount}`
+                        : '—'}
+                    </td>
+                    <td className="px-3.5 py-3.5 whitespace-nowrap">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap ${statusBadgeClass}`}
+                      >
+                        {row.progressLabel}
+                      </span>
+                    </td>
+                    {isMonitoringMode ? monevCell : progressCell}
+                    <td className="px-3.5 py-3.5 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDetailSatker(row.satker)}
+                          aria-label={`Detail ${row.satker.namaSatker}`}
+                          className="cursor-pointer rounded-[7px] border-0 bg-[#e5f2f1] px-2.5 py-1.5 text-[13px] font-semibold text-[#174944] transition-all hover:brightness-95 whitespace-nowrap"
+                        >
+                          Detail
+                        </button>
+                        {onEvaluateSatker && (
+                          <button
+                            type="button"
+                            onClick={() => onEvaluateSatker(row.satker.uniqueId)}
+                            aria-label={`${actionLabel} ${row.satker.namaSatker}`}
+                            className="cursor-pointer rounded-[7px] border-0 bg-[#102b4e] px-2.5 py-1.5 text-[13px] font-semibold text-white transition-all hover:brightness-115 whitespace-nowrap"
+                          >
+                            {actionLabel}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   if (isUpg2Evaluator) {
     const ownAssessments = assessments.filter(
       (a) => a.satkerUniqueId === activeUpg2.uniqueId
     );
-    const ownTotalRisks = ownAssessments.length;
+    const ownHasSaved = ownAssessments.length > 0;
+    const ownSavedRisks = ownAssessments.length;
     const ownCompletedRisks = ownAssessments.filter(
       isRiskAssessmentComplete
     ).length;
+    const ownDraftMetrics = !ownHasSaved
+      ? readDetailedDraftMetrics(activeUpg2, recommended15, riskMatrix)
+      : null;
+
+    const ownTotalSaved = ownHasSaved
+      ? ownSavedRisks
+      : (ownDraftMetrics?.saved ?? 0);
+    const ownCompleted = ownHasSaved
+      ? ownCompletedRisks
+      : (ownDraftMetrics?.complete ?? 0);
     const ownIsComplete =
-      ownTotalRisks >= MIN_REQUIRED_RISKS &&
-      ownCompletedRisks === ownTotalRisks;
-    const ownDraft =
-      ownTotalRisks === 0
-        ? readLocalDraftSummary(activeUpg2.uniqueId)
-        : { started: ownTotalRisks, complete: ownCompletedRisks };
+      ownHasSaved &&
+      ownSavedRisks >= MIN_REQUIRED_RISKS &&
+      ownCompletedRisks === ownSavedRisks;
+
+    const ownStatusLabel = ownIsComplete
+      ? 'Selesai menilai'
+      : ownTotalSaved > 0
+        ? 'Sedang mengisi'
+        : 'Belum mengisi';
+    const ownStatusColorClass = ownIsComplete
+      ? 'text-[#1b6252]'
+      : ownTotalSaved > 0
+        ? 'text-[#2c5282]'
+        : 'text-[#84531b]';
 
     let ownEfektif = 0;
     let ownTotalControls = 0;
-    ownAssessments.forEach((rec) => {
-      rec.controls.forEach((ctrl) => {
-        ownTotalControls += 1;
-        if (ctrl.klaimEfektivitas === 'Efektif') ownEfektif += 1;
+    let ownHighOrExtremeResidual = 0;
+    if (ownHasSaved) {
+      ownAssessments.forEach((rec) => {
+        rec.controls.forEach((ctrl) => {
+          ownTotalControls += 1;
+          if (ctrl.klaimEfektivitas === 'Efektif') ownEfektif += 1;
+        });
+        const resCat = getMatrixRiskCategory(
+          riskMatrix,
+          rec.residualProb,
+          rec.residualImpact
+        );
+        if (resCat === 'Tinggi' || resCat === 'Ekstrim/Sangat Tinggi') {
+          ownHighOrExtremeResidual += 1;
+        }
       });
-    });
+    } else if (ownDraftMetrics) {
+      ownEfektif = ownDraftMetrics.effective;
+      ownTotalControls = ownDraftMetrics.mandatory;
+      ownHighOrExtremeResidual = ownDraftMetrics.highOrExtremeResidual;
+    }
 
     const ownEvalRecord = ppgEvaluations[`${year}::${activeUpg2.uniqueId}`];
+    const ownHasEvalEntries = Boolean(
+      ownEvalRecord && Object.keys(ownEvalRecord.entries ?? {}).length > 0
+    );
     const ownSkorPpg = computePpgScoreSummary(ownEvalRecord?.entries).earnedScore;
     const ownMonitoringStatus = deriveSatkerMonitoringStatus(
       ownEvalRecord,
       ownAssessments
     );
 
-    const ownNumerator =
-      ownTotalRisks > 0 ? ownCompletedRisks : ownDraft.complete;
-    const ownDenominator =
-      ownTotalRisks > 0 ? ownTotalRisks : TARGET_MANDATORY_RISKS;
+    const ownDenominator = ownHasSaved
+      ? Math.max(ownSavedRisks, TARGET_MANDATORY_RISKS)
+      : TARGET_MANDATORY_RISKS;
     const ownProgressPct = Math.min(
       100,
-      Math.round((ownNumerator / ownDenominator) * 100)
+      Math.round((ownCompleted * 100) / ownDenominator)
     );
 
     const childTotalCount = satkerRows.length;
     const childDoneCount = satkerRows.filter(
-      (r) => r.statusPenilaian === 'SELESAI'
+      (r) => r.progressLabel === 'Selesai menilai'
     ).length;
+    const childInProgressCount = satkerRows.filter(
+      (r) => r.progressLabel === 'Sedang mengisi'
+    ).length;
+    const childNotStartedCount =
+      childTotalCount - childDoneCount - childInProgressCount;
     const childDonePct =
       childTotalCount > 0
-        ? Math.round((childDoneCount / childTotalCount) * 100)
+        ? Math.round((childDoneCount * 100) / childTotalCount)
         : 0;
     const childTotalRisks = satkerRows.reduce(
       (sum, r) => sum + r.jumlahRisiko,
       0
     );
+    const childEvaluatedRows = satkerRows.filter(
+      (r) => r.hasEvalEntries || r.skorPpg > 0
+    );
     const childAvgScore =
-      childTotalCount > 0
-        ? satkerRows.reduce((sum, r) => sum + r.skorPpg, 0) / childTotalCount
-        : 0;
+      childEvaluatedRows.length > 0
+        ? childEvaluatedRows.reduce((sum, r) => sum + r.skorPpg, 0) /
+          childEvaluatedRows.length
+        : null;
+
+    const childProgressChartItems: SegmentedChartItem[] = [
+      { label: 'Selesai menilai', color: '#278872', count: childDoneCount },
+      { label: 'Sedang mengisi', color: '#527db3', count: childInProgressCount },
+      { label: 'Belum mengisi', color: '#bb802c', count: childNotStartedCount },
+    ];
+
+    const childMonevChartItems: SegmentedChartItem[] = [
+      {
+        label: 'Selesai Monitoring',
+        color: '#278872',
+        count: satkerRows.filter(
+          (r) => r.statusMonitoring === 'Selesai Monitoring'
+        ).length,
+      },
+      {
+        label: 'Dalam Proses Evaluasi',
+        color: '#527db3',
+        count: satkerRows.filter(
+          (r) => r.statusMonitoring === 'Dalam Proses Evaluasi'
+        ).length,
+      },
+      {
+        label: 'Perlu Perbaikan',
+        color: '#b95853',
+        count: satkerRows.filter(
+          (r) => r.statusMonitoring === 'Perlu Perbaikan'
+        ).length,
+      },
+      {
+        label: 'Belum Dievaluasi',
+        color: '#91a5ba',
+        count: satkerRows.filter(
+          (r) => r.statusMonitoring === 'Belum Dievaluasi'
+        ).length,
+      },
+    ];
 
     return (
       <div className="space-y-5">
@@ -1520,62 +1978,8 @@ export function DashboardPPGPage({
 
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 px-6 py-5 sm:px-10 lg:px-14">
               <WastitamaHeroBrand />
-
-              <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
-                <div className="flex items-center gap-1 rounded-full border border-white/20 bg-white/10 p-1">
-                  <button
-                    type="button"
-                    onClick={() => onChangeRiskActivityMode('Monitoring')}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap ${
-                      riskActivityMode === 'Monitoring'
-                        ? 'bg-[#94e3d8] text-[#12393d]'
-                        : 'text-[#c3d8ea] hover:text-white'
-                    }`}
-                  >
-                    Monitoring
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeRiskActivityMode('Evaluasi')}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap ${
-                      riskActivityMode === 'Evaluasi'
-                        ? 'bg-[#94e3d8] text-[#12393d]'
-                        : 'text-[#c3d8ea] hover:text-white'
-                    }`}
-                  >
-                    Evaluasi
-                  </button>
-                </div>
-
-                {riskActivityMode === 'Monitoring' && (
-                  <select
-                    value={riskMonitoringQuarter}
-                    onChange={(e) =>
-                      onChangeRiskMonitoringQuarter(
-                        e.target.value as QuarterPeriod
-                      )
-                    }
-                    aria-label="Pilih triwulan yang dimonitor"
-                    className="h-[34px] rounded-full border border-white/25 bg-[#0e2747] px-3 text-[12px] font-semibold text-white focus:outline-none"
-                  >
-                    {QUARTER_OPTIONS.map((qtr) => (
-                      <option key={qtr} value={qtr}>
-                        {qtr}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleExportGolKpk}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#94e3d8]" />
-                  <span>Ekspor GOL KPK</span>
-                </button>
-
-                <span className="whitespace-nowrap rounded-full border border-white/25 px-3.5 py-1.5 text-[12.5px] font-medium text-[#c3d8ea]">
+              <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#c3d8ea]">
+                <span className="whitespace-nowrap rounded-full border border-white/25 px-3.5 py-1.5 font-medium">
                   Tahun pelaksanaan {year}
                 </span>
               </div>
@@ -1584,109 +1988,16 @@ export function DashboardPPGPage({
             <div className="flex flex-wrap items-end justify-between gap-6 px-6 py-9 sm:px-10 lg:px-14 lg:py-10">
               <div className="min-w-0 flex-1">
                 <p className="m-0 mb-2 text-[12px] font-semibold tracking-[0.14em] text-[#94e3d8] uppercase">
-                  Monitoring & Evaluasi Wilayah · UPG Tingkat 2
+                  UPG Tingkat 2 ·{' '}
+                  {activeUpg2.wilayah ?? 'Wilayah Kerja UPG Tingkat 2'}
                 </p>
-                <h1 className="m-0 mb-3 text-[clamp(36px,4.8vw,68px)] leading-none font-bold tracking-[-0.045em] text-white">
-                  Dashboard PPG
+                <h1 className="m-0 mb-3 text-[clamp(34px,4.8vw,72px)] leading-none font-bold tracking-[-0.045em] text-white">
+                  Dashboard Evaluator PPG
                 </h1>
                 <p className="m-0 text-[15px] leading-relaxed text-[#cedce9]">
-                  {activeUpg2.namaSatker} ·{' '}
-                  {activeUpg2.wilayah ?? 'Wilayah Kerja UPG Tingkat 2'}
-                  <br />
-                  Membawahi {childTotalCount} satuan kerja UPG Tingkat 3 ·{' '}
-                  {riskActivityMode === 'Monitoring'
-                    ? `Mode Monitoring (${riskMonitoringQuarter})`
-                    : 'Mode Evaluasi'}
+                  {activeUpg2.namaSatker} · Penilaian mandiri dan monitoring
+                  wilayah
                 </p>
-              </div>
-
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                {ownTotalRisks > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setDetailSatker(activeUpg2)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] border border-white/30 bg-white/10 px-4 py-3 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap"
-                  >
-                    <Eye className="h-4 w-4 text-[#94e3d8]" />
-                    <span>Detail Tk. II</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onOpenRiskFormForSatker(activeUpg2.uniqueId)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-[10px] bg-[#94e3d8] px-4.5 py-3 text-[14px] font-bold text-[#12393d] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#b1efe7] whitespace-nowrap"
-                >
-                  <Plus className="h-4 w-4 stroke-[2.5]" />
-                  <span>
-                    {ownTotalRisks > 0
-                      ? 'Edit Risiko Tk. II'
-                      : ownDraft.started > 0
-                        ? 'Lanjutkan Risiko Tk. II'
-                        : 'Isi Risiko Tk. II'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* 4-column translucent KPI strip */}
-            <div className="grid grid-cols-1 border-t border-white/15 bg-[#071b33]/30 px-6 sm:grid-cols-2 sm:px-10 lg:grid-cols-[1.25fr_1fr_1fr_1fr] lg:px-14">
-              <div className="py-5 pr-4 lg:pr-5">
-                <span className="block text-[13px] text-[#bfd2e4]">
-                  Status satker sendiri (UPG Tk. II)
-                </span>
-                <strong
-                  className={`mt-2 block text-[23px] leading-tight font-bold tracking-[-0.02em] ${
-                    ownIsComplete ? 'text-[#94e3d8]' : 'text-[#f6c887]'
-                  }`}
-                >
-                  {ownIsComplete
-                    ? 'Selesai'
-                    : ownTotalRisks > 0
-                      ? 'Belum selesai'
-                      : ownDraft.started > 0
-                        ? 'Draf berjalan'
-                        : 'Belum mengisi'}
-                </strong>
-                <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                  {ownNumerator} dari {ownDenominator} risiko · PPG{' '}
-                  {ownSkorPpg.toFixed(1)}% ({ownMonitoringStatus})
-                </small>
-              </div>
-
-              <div className="border-t border-white/15 py-5 sm:border-t-0 sm:border-l sm:px-5">
-                <span className="block text-[13px] text-[#bfd2e4]">
-                  Anak satker selesai
-                </span>
-                <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                  {childDoneCount} / {childTotalCount}
-                </strong>
-                <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                  {childDonePct}% kepatuhan UPG Tingkat 3
-                </small>
-              </div>
-
-              <div className="border-t border-white/15 py-5 lg:border-t-0 lg:border-l lg:px-5">
-                <span className="block text-[13px] text-[#bfd2e4]">
-                  Risiko wilayah teridentifikasi
-                </span>
-                <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                  {childTotalRisks + ownTotalRisks}
-                </strong>
-                <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                  Rata-rata skor PPG {childAvgScore.toFixed(1)}%
-                </small>
-              </div>
-
-              <div className="border-t border-white/15 py-5 sm:border-l sm:px-5 lg:border-t-0">
-                <span className="block text-[13px] text-[#bfd2e4]">
-                  Kontrol efektif wilayah
-                </span>
-                <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                  {scopedControlCounts['Efektif']}
-                </strong>
-                <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                  dari {totalScopedControls} kontrol wajib Tk. II & III
-                </small>
               </div>
             </div>
           </header>
@@ -1699,59 +2010,226 @@ export function DashboardPPGPage({
               </div>
             )}
 
-            {/* Overview 2-column section */}
-            <section className="grid grid-cols-1 items-stretch gap-7 border-b border-[#d8e6e9] pb-7 lg:grid-cols-[1fr_1.04fr]">
-              <div className="grid grid-cols-[108px_1fr] items-center gap-5 py-2 sm:grid-cols-[145px_1fr] sm:gap-6">
-                <div
-                  className="relative isolate grid h-[100px] w-[100px] place-items-center rounded-full shadow-[0_0_0_7px_#e8f1f1] sm:h-[137px] sm:w-[137px]"
-                  style={{
-                    background: `conic-gradient(#158573 ${childDonePct}%, #dde9ec 0)`,
-                  }}
-                  aria-hidden="true"
-                >
-                  <div className="absolute inset-[10px] -z-10 rounded-full bg-[#f7fbfb]" />
-                  <div className="text-center">
-                    <strong className="font-mono-num block text-[30px] leading-none font-bold tracking-[-0.05em] text-[#15324b] sm:text-[38px]">
-                      {childDonePct}%
-                    </strong>
-                    <small className="mt-1 block text-[12px] text-[#536c7d]">
-                      Wilayah
-                    </small>
-                  </div>
-                </div>
+            {renderEvaluatorToolbar()}
 
+            {/* Highlighted Own Satker Card */}
+            <section
+              className="rounded-[16px] bg-[#eaf4f3] p-5 sm:p-7"
+              aria-labelledby="own-title"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <h2 className="m-0 text-[21px] font-bold tracking-[-0.035em] text-[#15324b]">
-                    Kepatuhan Penilaian Wilayah
+                  <p className="m-0 mb-1.5 text-[12px] font-bold tracking-[0.10em] text-[#286b69] uppercase">
+                    Progres satker sendiri · UPG Tingkat 2
+                  </p>
+                  <h2
+                    id="own-title"
+                    className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
+                  >
+                    {activeUpg2.namaSatker}
                   </h2>
                   <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
-                    {childDoneCount} dari {childTotalCount} anak satker (UPG
-                    Tingkat 3) berstatus selesai menilai. Progres satker sendiri{' '}
-                    <b className="text-[#15324b]">{ownProgressPct}%</b> (
-                    {ownEfektif}/{ownTotalControls} kontrol efektif).
+                    {ownHasSaved
+                      ? `Progres penilaian risiko tersimpan untuk periode ${riskMonitoringQuarter} (${year}).`
+                      : ownTotalSaved > 0
+                        ? `Draf penilaian risiko tersimpan di browser ini untuk ${riskMonitoringQuarter}.`
+                        : `Belum ada penilaian risiko tersimpan untuk ${riskMonitoringQuarter}.`}
                   </p>
-                  <div
-                    className="mt-3.5 h-[7px] w-full overflow-hidden rounded-full bg-[#dfeaec]"
-                    aria-hidden="true"
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                  {ownHasSaved && (
+                    <button
+                      type="button"
+                      onClick={() => setDetailSatker(activeUpg2)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#b6d5d3] bg-white px-3.5 py-2.5 text-[13.5px] font-semibold text-[#12393d] transition-colors hover:bg-[#f4f9fa] whitespace-nowrap"
+                    >
+                      <Eye className="h-4 w-4 text-[#158573]" />
+                      <span>Lihat Detail</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenRiskFormForSatker(activeUpg2.uniqueId)}
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#94e3d8] px-4.5 py-2.5 text-[14px] font-bold text-[#12393d] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#b1efe7] whitespace-nowrap"
                   >
-                    <span
-                      className="block h-full w-full origin-left rounded-full bg-[#238c80] transition-transform duration-700 ease-out"
-                      style={{
-                        transform: `scaleX(${childTotalCount > 0 ? childDoneCount / childTotalCount : 0})`,
-                      }}
-                    />
-                  </div>
-                  <p className="m-0 mt-2 text-[13px] text-[#536c7d]">
-                    {childDoneCount} dari {childTotalCount} anak satker selesai ·
-                    Skor rata-rata wilayah {childAvgScore.toFixed(2)}%
-                  </p>
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
+                    <span>
+                      {ownHasSaved
+                        ? 'Edit Penilaian Risiko'
+                        : ownTotalSaved > 0
+                          ? 'Lanjutkan Penilaian Risiko'
+                          : 'Isi Penilaian Risiko'}
+                    </span>
+                  </button>
                 </div>
               </div>
 
-              <ControlStackPanel
-                subtitle={`Proporsi efektivitas kontrol wajib di lingkungan ${activeUpg2.namaSatker}.`}
-                counts={scopedControlCounts}
-              />
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-[14px]">
+                <strong className="font-bold text-[#15324b]">
+                  Status Penilaian Mandiri ·{' '}
+                  <span className={ownStatusColorClass}>{ownStatusLabel}</span>
+                </strong>
+                <span className="font-mono-num text-[#355366]">
+                  {ownProgressPct}% · {ownCompleted} / {ownDenominator} risiko
+                  lengkap
+                </span>
+              </div>
+
+              <div
+                className="mt-2.5 h-[7px] w-full overflow-hidden rounded-full bg-[#d5e5e7]"
+                aria-hidden="true"
+              >
+                <span
+                  className="block h-full w-full origin-left rounded-full bg-[#238c80] transition-transform duration-700 ease-out"
+                  style={{
+                    transform: `scaleX(${Math.min(1, ownProgressPct / 100)})`,
+                  }}
+                />
+              </div>
+
+              <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-[#cddfe0] pt-4 lg:grid-cols-4">
+                <div>
+                  <dt className="text-[13px] text-[#536c7d]">
+                    Risiko tersimpan
+                  </dt>
+                  <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                    {ownTotalSaved} / {ownDenominator}
+                  </dd>
+                  <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                    {ownCompleted} selesai · minimum {MIN_REQUIRED_RISKS} risiko
+                  </small>
+                </div>
+
+                <div>
+                  <dt className="text-[13px] text-[#536c7d]">
+                    Kontrol wajib efektif
+                  </dt>
+                  <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                    {ownEfektif} / {ownTotalControls}
+                  </dd>
+                  <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                    Penilaian mandiri
+                  </small>
+                </div>
+
+                <div>
+                  <dt className="text-[13px] text-[#536c7d]">
+                    Residual tinggi / ekstrem
+                  </dt>
+                  <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                    {ownTotalSaved > 0 ? ownHighOrExtremeResidual : '—'}
+                  </dd>
+                  <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                    {ownTotalSaved > 0
+                      ? 'Berdasarkan matriks risiko residual'
+                      : 'Menunggu penilaian residual'}
+                  </small>
+                </div>
+
+                <div>
+                  <dt className="text-[13px] text-[#536c7d]">
+                    Skor evaluasi PPG
+                  </dt>
+                  <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                    {ownHasEvalEntries || ownSkorPpg > 0
+                      ? `${ownSkorPpg.toFixed(1)}%`
+                      : '—'}
+                  </dd>
+                  <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                    {ownMonitoringStatus}
+                  </small>
+                </div>
+              </dl>
+            </section>
+
+            {/* Region 3-Column Summary */}
+            <section
+              className="border-b border-[#d8e6e9] py-7"
+              aria-labelledby="region-title"
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="m-0 mb-1.5 text-[12px] font-bold tracking-[0.10em] text-[#286b69] uppercase">
+                    Wilayah hukum
+                  </p>
+                  <h2
+                    id="region-title"
+                    className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
+                  >
+                    Progres anak satker
+                  </h2>
+                  <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
+                    {childTotalCount} satuan kerja UPG Tingkat 3 di bawah{' '}
+                    {activeUpg2.namaSatker}.
+                  </p>
+                </div>
+
+                <span className="inline-block whitespace-nowrap rounded-full bg-[#fff0dc] px-3 py-1 text-[12px] font-semibold text-[#77501c]">
+                  {phaseBadgeText}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-[1.15fr_1fr_1fr]">
+                <div className="md:col-span-2 lg:col-span-1">
+                  <h3 className="m-0 mb-3 text-[16px] font-bold tracking-[-0.02em] text-[#15324b]">
+                    Ringkasan wilayah
+                  </h3>
+                  <dl className="m-0">
+                    <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                      <dt className="text-[#536c7d]">Total anak satker</dt>
+                      <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                        {childTotalCount} satker
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                      <dt className="text-[#536c7d]">Selesai menilai</dt>
+                      <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                        {childDoneCount} satker ({childDonePct}%)
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                      <dt className="text-[#536c7d]">
+                        Dalam pengisian / belum selesai
+                      </dt>
+                      <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                        {childTotalCount - childDoneCount} satker
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                      <dt className="text-[#536c7d]">
+                        Total risiko teridentifikasi
+                      </dt>
+                      <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                        {childTotalRisks} risiko
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                      <dt className="text-[#536c7d]">
+                        Rata-rata skor PPG wilayah
+                      </dt>
+                      <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                        {childAvgScore !== null
+                          ? `${childAvgScore.toFixed(2)}%`
+                          : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <SegmentedStatusChart
+                  title="Penilaian Mandiri Anak Satker"
+                  items={childProgressChartItems}
+                  total={childTotalCount}
+                />
+
+                <SegmentedStatusChart
+                  title="Status Monev Wilayah"
+                  items={childMonevChartItems}
+                  total={childTotalCount}
+                  withDivider
+                />
+              </div>
             </section>
 
             {/* Child Satker Table */}
@@ -1760,215 +2238,66 @@ export function DashboardPPGPage({
                 <div>
                   <h2
                     id="upg2-list-title"
-                    className="m-0 text-[21px] font-bold tracking-[-0.035em] text-[#15324b]"
+                    className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
                   >
-                    Progres Anak Satker (UPG Tingkat 3)
+                    Daftar Anak Satker
                   </h2>
-                  <p className="m-0 mt-1 text-[14px] text-[#536c7d]">
-                    {activeUpg2.namaSatker} · Klik Monev untuk membuka lembar
-                    monitoring dan evaluasi satker.
+                  <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
+                    Lihat progres penilaian dan buka Monev per satker.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#536c7d]" />
-                    <input
-                      type="search"
-                      value={satkerSearch}
-                      onChange={(e) => setSatkerSearch(e.target.value)}
-                      placeholder="Cari anak satker…"
-                      aria-label="Cari anak satker"
-                      className="w-[220px] max-w-full rounded-[9px] border border-[#cbdde2] bg-white py-2 pl-8 pr-3 text-[14px] text-[#15324b] placeholder:text-[#7c94a3] focus:border-[#238c80] focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-1 rounded-[9px] border border-[#cbdde2] bg-white p-1">
-                    {[
-                      { key: 'ALL', label: `Semua (${childTotalCount})` },
-                      { key: 'SELESAI', label: `Selesai (${childDoneCount})` },
-                      {
-                        key: 'BELUM SELESAI',
-                        label: `Belum (${childTotalCount - childDoneCount})`,
-                      },
-                    ].map((tab) => (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => setStatusFilter(tab.key)}
-                        className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap ${
-                          statusFilter === tab.key
-                            ? 'bg-[#102b4e] text-white'
-                            : 'text-[#536c7d] hover:bg-[#eef6f6]'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#536c7d]" />
+                  <input
+                    type="search"
+                    value={satkerSearch}
+                    onChange={(e) => setSatkerSearch(e.target.value)}
+                    placeholder="Cari anak satker…"
+                    aria-label="Cari anak satker"
+                    className="w-[240px] max-w-full rounded-[9px] border border-[#cbdde2] bg-white py-2 pl-8 pr-3 text-[14px] text-[#15324b] placeholder:text-[#7c94a3] focus:border-[#238c80] focus:outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="overflow-auto rounded-[12px] border border-[#d8e6e9] bg-white">
-                <table className="w-full min-w-[860px] border-collapse text-left">
-                  <thead>
-                    <tr className="bg-[#e8f1f4] text-[12px] font-bold tracking-[0.035em] text-[#334e64] uppercase">
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">No.</th>
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">
-                        Satuan kerja (UPG Tk. 3)
-                      </th>
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">
-                        Progres risiko
-                      </th>
-                      <th className="px-3.5 py-3.5 text-center whitespace-nowrap">
-                        Kontrol efektif
-                      </th>
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">
-                        Status
-                      </th>
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">
-                        Skor & monev
-                      </th>
-                      <th className="px-3.5 py-3.5 whitespace-nowrap">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRows.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={7}
-                          className="px-4 py-8 text-center text-[14px] text-[#536c7d]"
-                        >
-                          Tidak ada anak satker yang sesuai dengan filter
-                          pencarian.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredRows.map((row, idx) => {
-                        const rowPct =
-                          row.jumlahRisiko > 0
-                            ? Math.min(
-                                100,
-                                Math.round(
-                                  (row.completedCount /
-                                    Math.max(
-                                      row.jumlahRisiko,
-                                      TARGET_MANDATORY_RISKS
-                                    )) *
-                                    100
-                                )
-                              )
-                            : 0;
-                        const monitoringTone =
-                          row.statusMonitoring === 'Selesai Monitoring'
-                            ? 'text-[#1b6252]'
-                            : row.statusMonitoring === 'Perlu Perbaikan'
-                              ? 'text-[#9e3d2d]'
-                              : row.statusMonitoring === 'Dalam Proses Evaluasi'
-                                ? 'text-[#245e76]'
-                                : 'text-[#536c7d]';
-
-                        return (
-                          <tr
-                            key={row.satker.uniqueId}
-                            className="border-t border-[#e4edf0] transition-colors hover:bg-[#f4f9fa]"
-                          >
-                            <td className="font-mono-num px-3.5 py-3.5 text-[14px] text-[#536c7d]">
-                              {idx + 1}
-                            </td>
-                            <td className="px-3.5 py-3.5">
-                              <div className="text-[14px] font-semibold text-[#15324b]">
-                                {row.satker.namaSatker}
-                              </div>
-                              <div className="text-[12px] text-[#536c7d]">
-                                {row.satker.upgLevel}
-                                {row.satker.wilayah
-                                  ? ` · ${row.satker.wilayah}`
-                                  : ''}
-                              </div>
-                            </td>
-                            <td className="px-3.5 py-3.5">
-                              <div className="flex items-center gap-2.5">
-                                <div className="h-[7px] w-24 shrink-0 overflow-hidden rounded-full bg-[#dfeaec]">
-                                  <div
-                                    className="h-full rounded-full bg-[#238c80]"
-                                    style={{ width: `${rowPct}%` }}
-                                  />
-                                </div>
-                                <span className="font-mono-num text-[13px] font-bold text-[#15324b] whitespace-nowrap">
-                                  {row.completedCount} /{' '}
-                                  {Math.max(
-                                    row.jumlahRisiko,
-                                    TARGET_MANDATORY_RISKS
-                                  )}
-                                </span>
-                              </div>
-                              <div className="mt-0.5 text-[11.5px] text-[#536c7d]">
-                                {row.jumlahRisiko} risiko tersimpan (min.{' '}
-                                {MIN_REQUIRED_RISKS})
-                              </div>
-                            </td>
-                            <td className="font-mono-num px-3.5 py-3.5 text-center text-[13.5px] font-bold text-[#15324b] whitespace-nowrap">
-                              {row.totalControlCount > 0
-                                ? `${row.efektifCount} / ${row.totalControlCount}`
-                                : '—'}
-                            </td>
-                            <td className="px-3.5 py-3.5 whitespace-nowrap">
-                              <span
-                                className={`inline-block rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap ${
-                                  row.statusPenilaian === 'SELESAI'
-                                    ? 'bg-[#dff3ea] text-[#1b6252]'
-                                    : row.jumlahRisiko > 0
-                                      ? 'bg-[#e6eef8] text-[#2c5282]'
-                                      : 'bg-[#fff0dc] text-[#77501c]'
-                                }`}
-                              >
-                                {row.statusPenilaian === 'SELESAI'
-                                  ? 'Selesai'
-                                  : row.jumlahRisiko > 0
-                                    ? 'Dalam pengisian'
-                                    : 'Belum mengisi'}
-                              </span>
-                            </td>
-                            <td className="px-3.5 py-3.5 text-[12.5px]">
-                              <div className="font-mono-num font-bold text-[#15324b]">
-                                {row.skorPpg.toFixed(2)}%
-                              </div>
-                              <div className={`font-semibold ${monitoringTone}`}>
-                                {row.statusMonitoring}
-                              </div>
-                            </td>
-                            <td className="px-3.5 py-3.5 whitespace-nowrap">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setDetailSatker(row.satker)}
-                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] border border-[#cbdde2] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#15324b] transition-colors hover:bg-[#eef6f6]"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-[#158573]" />
-                                  <span>Detail</span>
-                                </button>
-                                {onEvaluateSatker && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onEvaluateSatker(row.satker.uniqueId)
-                                    }
-                                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[#158573] px-2.5 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-[#116d5e]"
-                                  >
-                                    <span>Monev</span>
-                                    <ArrowRight className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+              <div
+                className="mb-3.5 flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Filter status penilaian"
+              >
+                {[
+                  { key: 'ALL', label: `Semua (${childTotalCount})` },
+                  { key: 'SELESAI', label: `Selesai (${childDoneCount})` },
+                  {
+                    key: 'BELUM SELESAI',
+                    label: `Belum (${childTotalCount - childDoneCount})`,
+                  },
+                ].map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-[#102b4e] bg-[#102b4e] text-white'
+                          : 'border-[#d4e3e7] bg-transparent text-[#315169] hover:bg-[#eaf4f3]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
+
+              {renderEvaluatorTable(
+                filteredRows,
+                'Tidak ada anak satker yang cocok.',
+                'Monev',
+                false
+              )}
             </section>
           </main>
 
@@ -1987,6 +2316,78 @@ export function DashboardPPGPage({
   }
 
   // EVALUATOR (UPG PUSAT)
+  const nasionalInProgressCount = satkerRows.filter(
+    (r) => r.progressLabel === 'Sedang mengisi'
+  ).length;
+  const nasionalNotStartedCount =
+    totalSatker - completedSatkerCount - nasionalInProgressCount;
+  const nasionalEvaluatedRows = satkerRows.filter(
+    (r) => r.hasEvalEntries || r.skorPpg > 0
+  );
+  const nasionalAvgScore =
+    nasionalEvaluatedRows.length > 0
+      ? nasionalEvaluatedRows.reduce((sum, r) => sum + r.skorPpg, 0) /
+        nasionalEvaluatedRows.length
+      : null;
+
+  const nasionalProgressChartItems: SegmentedChartItem[] = [
+    { label: 'Selesai menilai', color: '#278872', count: completedSatkerCount },
+    {
+      label: 'Sedang mengisi',
+      color: '#527db3',
+      count: nasionalInProgressCount,
+    },
+    {
+      label: 'Belum mengisi',
+      color: '#bb802c',
+      count: nasionalNotStartedCount,
+    },
+  ];
+
+  const nasionalMonevChartItems: SegmentedChartItem[] = [
+    {
+      label: 'Selesai Monitoring',
+      color: '#278872',
+      count: satkerRows.filter(
+        (r) => r.statusMonitoring === 'Selesai Monitoring'
+      ).length,
+    },
+    {
+      label: 'Dalam Proses Evaluasi',
+      color: '#527db3',
+      count: satkerRows.filter(
+        (r) => r.statusMonitoring === 'Dalam Proses Evaluasi'
+      ).length,
+    },
+    {
+      label: 'Perlu Perbaikan',
+      color: '#b95853',
+      count: satkerRows.filter(
+        (r) => r.statusMonitoring === 'Perlu Perbaikan'
+      ).length,
+    },
+    {
+      label: 'Belum Dievaluasi',
+      color: '#91a5ba',
+      count: satkerRows.filter(
+        (r) => r.statusMonitoring === 'Belum Dievaluasi'
+      ).length,
+    },
+  ];
+
+  const nasionalStatusLabel =
+    totalSatker > 0 && completedSatkerCount === totalSatker
+      ? 'Selesai menilai'
+      : completedSatkerCount > 0 || nasionalInProgressCount > 0
+        ? 'Dalam progres'
+        : 'Belum mengisi';
+  const nasionalStatusColorClass =
+    totalSatker > 0 && completedSatkerCount === totalSatker
+      ? 'text-[#1b6252]'
+      : completedSatkerCount > 0 || nasionalInProgressCount > 0
+        ? 'text-[#2c5282]'
+        : 'text-[#84531b]';
+
   return (
     <div className="space-y-5">
       <div className="overflow-hidden rounded-[23px] border border-[#d8e6e9] bg-[#f7fbfb] text-[#15324b] shadow-[0_24px_72px_rgba(23,58,83,0.14)]">
@@ -1996,53 +2397,8 @@ export function DashboardPPGPage({
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 px-6 py-5 sm:px-10 lg:px-14">
             <WastitamaHeroBrand />
-
-            <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
-              <div className="flex items-center gap-1 rounded-full border border-white/20 bg-white/10 p-1">
-                <button
-                  type="button"
-                  onClick={() => onChangeRiskActivityMode('Monitoring')}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap ${
-                    riskActivityMode === 'Monitoring'
-                      ? 'bg-[#94e3d8] text-[#12393d]'
-                      : 'text-[#c3d8ea] hover:text-white'
-                  }`}
-                >
-                  Monitoring
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeRiskActivityMode('Evaluasi')}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors whitespace-nowrap ${
-                    riskActivityMode === 'Evaluasi'
-                      ? 'bg-[#94e3d8] text-[#12393d]'
-                      : 'text-[#c3d8ea] hover:text-white'
-                  }`}
-                >
-                  Evaluasi
-                </button>
-              </div>
-
-              {riskActivityMode === 'Monitoring' && (
-                <select
-                  value={riskMonitoringQuarter}
-                  onChange={(e) =>
-                    onChangeRiskMonitoringQuarter(
-                      e.target.value as QuarterPeriod
-                    )
-                  }
-                  aria-label="Pilih triwulan yang dimonitor"
-                  className="h-[34px] rounded-full border border-white/25 bg-[#0e2747] px-3 text-[12px] font-semibold text-white focus:outline-none"
-                >
-                  {QUARTER_OPTIONS.map((qtr) => (
-                    <option key={qtr} value={qtr}>
-                      {qtr}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <span className="whitespace-nowrap rounded-full border border-white/25 px-3.5 py-1.5 text-[12.5px] font-medium text-[#c3d8ea]">
+            <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#c3d8ea]">
+              <span className="whitespace-nowrap rounded-full border border-white/25 px-3.5 py-1.5 font-medium">
                 Tahun pelaksanaan {year}
               </span>
             </div>
@@ -2051,85 +2407,14 @@ export function DashboardPPGPage({
           <div className="flex flex-wrap items-end justify-between gap-6 px-6 py-9 sm:px-10 lg:px-14 lg:py-10">
             <div className="min-w-0 flex-1">
               <p className="m-0 mb-2 text-[12px] font-semibold tracking-[0.14em] text-[#94e3d8] uppercase">
-                Monitoring Penilaian Risiko Nasional · {userRole}
+                UPG Pusat · Monitoring & Evaluasi Nasional
               </p>
-              <h1 className="m-0 mb-3 text-[clamp(36px,4.8vw,68px)] leading-none font-bold tracking-[-0.045em] text-white">
-                Dashboard PPG
+              <h1 className="m-0 mb-3 text-[clamp(34px,4.8vw,72px)] leading-none font-bold tracking-[-0.045em] text-white">
+                Dashboard Evaluator PPG
               </h1>
               <p className="m-0 text-[15px] leading-relaxed text-[#cedce9]">
-                Seluruh Satuan Kerja · UPG Tingkat 1, 2, dan 3
-                <br />
-                {riskActivityMode === 'Monitoring'
-                  ? `Sedang melaksanakan Monitoring (Monev) PPG periode ${riskMonitoringQuarter} (${year}).`
-                  : `Sedang melaksanakan Evaluasi (Monev) PPG Tahun ${year}.`}
+                Seluruh Satuan Kerja · UPG Tingkat 1, 2, dan 3 seluruh Indonesia
               </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleExportGolKpk}
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#94e3d8] px-4.5 py-3 text-[14px] font-bold text-[#12393d] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#b1efe7] whitespace-nowrap"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              <span>Ekspor Excel (Format GOL KPK)</span>
-            </button>
-          </div>
-
-          {/* 4-column translucent KPI strip */}
-          <div className="grid grid-cols-1 border-t border-white/15 bg-[#071b33]/30 px-6 sm:grid-cols-2 sm:px-10 lg:grid-cols-[1.25fr_1fr_1fr_1fr] lg:px-14">
-            <div className="py-5 pr-4 lg:pr-5">
-              <span className="block text-[13px] text-[#bfd2e4]">
-                Kepatuhan penilaian satker
-              </span>
-              <strong
-                className={`mt-2 block text-[23px] leading-tight font-bold tracking-[-0.02em] ${
-                  completedSatkerCount > 0 &&
-                  completedSatkerCount === totalSatker
-                    ? 'text-[#94e3d8]'
-                    : 'text-[#f6c887]'
-                }`}
-              >
-                {completedSatkerCount} / {totalSatker} selesai
-              </strong>
-              <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                {incompleteSatkerCount} satker belum selesai menilai
-              </small>
-            </div>
-
-            <div className="border-t border-white/15 py-5 sm:border-t-0 sm:border-l sm:px-5">
-              <span className="block text-[13px] text-[#bfd2e4]">
-                Risiko teridentifikasi
-              </span>
-              <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                {totalIdentifiedRisks}
-              </strong>
-              <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                Pustaka acuan · {riskLibraryLength} risiko
-              </small>
-            </div>
-
-            <div className="border-t border-white/15 py-5 lg:border-t-0 lg:border-l lg:px-5">
-              <span className="block text-[13px] text-[#bfd2e4]">
-                Kontrol efektif
-              </span>
-              <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                {scopedControlCounts['Efektif']}
-              </strong>
-              <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                dari {totalScopedControls} kontrol wajib
-              </small>
-            </div>
-
-            <div className="border-t border-white/15 py-5 sm:border-l sm:px-5 lg:border-t-0">
-              <span className="block text-[13px] text-[#bfd2e4]">
-                Persentase selesai
-              </span>
-              <strong className="font-mono-num mt-1 block text-[31px] leading-tight font-bold tracking-[-0.035em] text-white">
-                {completionPct}%
-              </strong>
-              <small className="mt-1 block text-[13px] text-[#bfd2e4]">
-                dari {totalSatker} satker UPG 1, 2, dan 3
-              </small>
             </div>
           </div>
         </header>
@@ -2142,58 +2427,201 @@ export function DashboardPPGPage({
             </div>
           )}
 
-          {/* Overview 2-column section */}
-          <section className="grid grid-cols-1 items-stretch gap-7 border-b border-[#d8e6e9] pb-7 lg:grid-cols-[1fr_1.04fr]">
-            <div className="grid grid-cols-[108px_1fr] items-center gap-5 py-2 sm:grid-cols-[145px_1fr] sm:gap-6">
-              <div
-                className="relative isolate grid h-[100px] w-[100px] place-items-center rounded-full shadow-[0_0_0_7px_#e8f1f1] sm:h-[137px] sm:w-[137px]"
+          {renderEvaluatorToolbar()}
+
+          {/* Highlighted National Summary Card */}
+          <section
+            className="rounded-[16px] bg-[#eaf4f3] p-5 sm:p-7"
+            aria-labelledby="pusat-own-title"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="m-0 mb-1.5 text-[12px] font-bold tracking-[0.10em] text-[#286b69] uppercase">
+                  Ringkasan kepatuhan nasional · UPG Pusat
+                </p>
+                <h2
+                  id="pusat-own-title"
+                  className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
+                >
+                  Seluruh Satuan Kerja ({totalSatker} Satker)
+                </h2>
+                <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
+                  {isMonitoringMode
+                    ? `Sedang melaksanakan Monitoring (Monev) PPG periode ${riskMonitoringQuarter} (${year}).`
+                    : `Sedang melaksanakan Evaluasi (Monev) PPG Tahun ${year}.`}
+                </p>
+              </div>
+
+              <span className="inline-block whitespace-nowrap rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-[#286b69]">
+                Pustaka acuan · {riskLibraryLength} risiko
+              </span>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-[14px]">
+              <strong className="font-bold text-[#15324b]">
+                Kepatuhan Penilaian Nasional ·{' '}
+                <span className={nasionalStatusColorClass}>
+                  {nasionalStatusLabel}
+                </span>
+              </strong>
+              <span className="font-mono-num text-[#355366]">
+                {completionPct}% · {completedSatkerCount} / {totalSatker} satker
+                selesai
+              </span>
+            </div>
+
+            <div
+              className="mt-2.5 h-[7px] w-full overflow-hidden rounded-full bg-[#d5e5e7]"
+              aria-hidden="true"
+            >
+              <span
+                className="block h-full w-full origin-left rounded-full bg-[#238c80] transition-transform duration-700 ease-out"
                 style={{
-                  background: `conic-gradient(#158573 ${completionPct}%, #dde9ec 0)`,
+                  transform: `scaleX(${totalSatker > 0 ? completedSatkerCount / totalSatker : 0})`,
                 }}
-                aria-hidden="true"
-              >
-                <div className="absolute inset-[10px] -z-10 rounded-full bg-[#f7fbfb]" />
-                <div className="text-center">
-                  <strong className="font-mono-num block text-[30px] leading-none font-bold tracking-[-0.05em] text-[#15324b] sm:text-[38px]">
-                    {completionPct}%
-                  </strong>
-                  <small className="mt-1 block text-[12px] text-[#536c7d]">
-                    Selesai
-                  </small>
-                </div>
+              />
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-[#cddfe0] pt-4 lg:grid-cols-4">
+              <div>
+                <dt className="text-[13px] text-[#536c7d]">
+                  Satker selesai menilai
+                </dt>
+                <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                  {completedSatkerCount} / {totalSatker}
+                </dd>
+                <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                  {incompleteSatkerCount} satker belum selesai
+                </small>
               </div>
 
               <div>
-                <h2 className="m-0 text-[21px] font-bold tracking-[-0.035em] text-[#15324b]">
-                  Status Penyelesaian Satker
+                <dt className="text-[13px] text-[#536c7d]">
+                  Risiko teridentifikasi
+                </dt>
+                <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                  {totalIdentifiedRisks}
+                </dd>
+                <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                  Minimum {MIN_REQUIRED_RISKS} risiko per satker
+                </small>
+              </div>
+
+              <div>
+                <dt className="text-[13px] text-[#536c7d]">
+                  Kontrol wajib efektif
+                </dt>
+                <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                  {scopedControlCounts['Efektif']} / {totalScopedControls}
+                </dd>
+                <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                  Klaim efektivitas seluruh satker
+                </small>
+              </div>
+
+              <div>
+                <dt className="text-[13px] text-[#536c7d]">
+                  Rata-rata skor PPG
+                </dt>
+                <dd className="font-mono-num m-0 mt-1 text-[23px] font-bold tracking-[-0.03em] text-[#15324b]">
+                  {nasionalAvgScore !== null
+                    ? `${nasionalAvgScore.toFixed(1)}%`
+                    : '—'}
+                </dd>
+                <small className="mt-0.5 block text-[12px] text-[#536c7d]">
+                  {nasionalEvaluatedRows.length} satker telah dievaluasi
+                </small>
+              </div>
+            </dl>
+          </section>
+
+          {/* National 3-Column Summary */}
+          <section
+            className="border-b border-[#d8e6e9] py-7"
+            aria-labelledby="pusat-region-title"
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="m-0 mb-1.5 text-[12px] font-bold tracking-[0.10em] text-[#286b69] uppercase">
+                  Cakupan nasional
+                </p>
+                <h2
+                  id="pusat-region-title"
+                  className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
+                >
+                  Progres seluruh satker
                 </h2>
                 <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
-                  {completedSatkerCount > 0
-                    ? `${completedSatkerCount} dari ${totalSatker} satuan kerja telah menyelesaikan minimal ${MIN_REQUIRED_RISKS} penilaian risiko.`
-                    : 'Belum ada satuan kerja yang berstatus selesai penuh.'}
-                </p>
-                <div
-                  className="mt-3.5 h-[7px] w-full overflow-hidden rounded-full bg-[#dfeaec]"
-                  aria-hidden="true"
-                >
-                  <span
-                    className="block h-full w-full origin-left rounded-full bg-[#238c80] transition-transform duration-700 ease-out"
-                    style={{
-                      transform: `scaleX(${totalSatker > 0 ? completedSatkerCount / totalSatker : 0})`,
-                    }}
-                  />
-                </div>
-                <p className="m-0 mt-2 text-[13px] text-[#536c7d]">
-                  {completedSatkerCount} dari {totalSatker} satker selesai
-                  menilai
+                  {totalSatker} satuan kerja UPG Tingkat 1, Tingkat 2, dan
+                  Tingkat 3.
                 </p>
               </div>
+
+              <span className="inline-block whitespace-nowrap rounded-full bg-[#fff0dc] px-3 py-1 text-[12px] font-semibold text-[#77501c]">
+                {phaseBadgeText}
+              </span>
             </div>
 
-            <ControlStackPanel
-              subtitle="Proporsi klaim efektivitas kontrol wajib di seluruh satuan kerja."
-              counts={scopedControlCounts}
-            />
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-[1.15fr_1fr_1fr]">
+              <div className="md:col-span-2 lg:col-span-1">
+                <h3 className="m-0 mb-3 text-[16px] font-bold tracking-[-0.02em] text-[#15324b]">
+                  Ringkasan nasional
+                </h3>
+                <dl className="m-0">
+                  <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                    <dt className="text-[#536c7d]">Total satker</dt>
+                    <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                      {totalSatker} satker
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                    <dt className="text-[#536c7d]">Selesai menilai</dt>
+                    <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                      {completedSatkerCount} satker ({completionPct}%)
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                    <dt className="text-[#536c7d]">
+                      Dalam pengisian / belum selesai
+                    </dt>
+                    <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                      {incompleteSatkerCount} satker
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                    <dt className="text-[#536c7d]">
+                      Total risiko teridentifikasi
+                    </dt>
+                    <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                      {totalIdentifiedRisks} risiko
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-[#d8e6e9] py-1.5 text-[13px]">
+                    <dt className="text-[#536c7d]">
+                      Rata-rata skor PPG nasional
+                    </dt>
+                    <dd className="font-mono-num m-0 font-bold whitespace-nowrap text-[#15324b]">
+                      {nasionalAvgScore !== null
+                        ? `${nasionalAvgScore.toFixed(2)}%`
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <SegmentedStatusChart
+                title="Penilaian Mandiri Satker"
+                items={nasionalProgressChartItems}
+                total={totalSatker}
+              />
+
+              <SegmentedStatusChart
+                title="Status Monev Nasional"
+                items={nasionalMonevChartItems}
+                total={totalSatker}
+                withDivider
+              />
+            </div>
           </section>
 
           {/* Table section */}
@@ -2202,23 +2630,69 @@ export function DashboardPPGPage({
               <div>
                 <h2
                   id="pusat-list-title"
-                  className="m-0 text-[21px] font-bold tracking-[-0.035em] text-[#15324b]"
+                  className="m-0 text-[clamp(21px,2.3vw,32px)] leading-[1.15] font-bold tracking-[-0.04em] text-[#15324b]"
                 >
-                  Daftar Monitoring Penilaian Risiko Satker
+                  Daftar Satker
                 </h2>
-                <p className="m-0 mt-1 text-[14px] text-[#536c7d]">
-                  Pemetaan UPG Tingkat 1, Tingkat 2, dan Tingkat 3 seluruh
-                  wilayah.
+                <p className="m-0 mt-1.5 text-[14px] text-[#536c7d]">
+                  Pemetaan progres penilaian dan status Monev UPG Tingkat 1, 2,
+                  dan 3.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#536c7d]" />
+                <input
+                  type="search"
+                  value={satkerSearch}
+                  onChange={(e) => setSatkerSearch(e.target.value)}
+                  placeholder="Cari nama satker…"
+                  aria-label="Cari nama satker"
+                  className="w-[240px] max-w-full rounded-[9px] border border-[#cbdde2] bg-white py-2 pl-8 pr-3 text-[14px] text-[#15324b] placeholder:text-[#7c94a3] focus:border-[#238c80] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Filter status penilaian"
+              >
+                {[
+                  { key: 'ALL', label: `Semua (${totalSatker})` },
+                  { key: 'SELESAI', label: `Selesai (${completedSatkerCount})` },
+                  {
+                    key: 'BELUM SELESAI',
+                    label: `Belum (${incompleteSatkerCount})`,
+                  },
+                ].map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-[#102b4e] bg-[#102b4e] text-white'
+                          : 'border-[#d4e3e7] bg-transparent text-[#315169] hover:bg-[#eaf4f3]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={effectiveUpgFilter}
                   disabled={isSingleLevelLocked}
                   onChange={(e) => setUpgFilter(e.target.value)}
                   aria-label="Filter tingkat UPG"
-                  className="h-[38px] rounded-[9px] border border-[#cbdde2] bg-white px-3 text-[13.5px] font-medium text-[#15324b] focus:border-[#238c80] focus:outline-none disabled:bg-[#eef6f6]"
+                  className="rounded-[8px] border border-[#bed3d8] bg-white px-2.5 py-1.5 text-[13.5px] font-medium text-[#15324b] focus:border-[#238c80] focus:outline-none disabled:bg-[#eef6f6]"
                 >
                   {!isSingleLevelLocked && (
                     <option value="ALL">Semua Tingkat UPG</option>
@@ -2234,7 +2708,7 @@ export function DashboardPPGPage({
                   value={upg2Filter}
                   onChange={(e) => setUpg2Filter(e.target.value)}
                   aria-label="Filter wilayah UPG Tingkat 2"
-                  className="h-[38px] max-w-[230px] rounded-[9px] border border-[#cbdde2] bg-white px-3 text-[13.5px] font-medium text-[#15324b] focus:border-[#238c80] focus:outline-none"
+                  className="max-w-[230px] rounded-[8px] border border-[#bed3d8] bg-white px-2.5 py-1.5 text-[13.5px] font-medium text-[#15324b] focus:border-[#238c80] focus:outline-none"
                 >
                   <option value="ALL">Semua Wilayah UPG Tk. 2</option>
                   {UPG_TINGKAT_2_LIST.map((u2) => (
@@ -2243,205 +2717,15 @@ export function DashboardPPGPage({
                     </option>
                   ))}
                 </select>
-
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  aria-label="Filter status penilaian"
-                  className="h-[38px] rounded-[9px] border border-[#cbdde2] bg-white px-3 text-[13.5px] font-medium text-[#15324b] focus:border-[#238c80] focus:outline-none"
-                >
-                  <option value="ALL">Semua Status</option>
-                  <option value="SELESAI">Selesai</option>
-                  <option value="BELUM SELESAI">Belum selesai</option>
-                </select>
-
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#536c7d]" />
-                  <input
-                    type="search"
-                    value={satkerSearch}
-                    onChange={(e) => setSatkerSearch(e.target.value)}
-                    placeholder="Cari nama satker…"
-                    aria-label="Cari nama satker"
-                    className="h-[38px] w-[210px] max-w-full rounded-[9px] border border-[#cbdde2] bg-white pl-8 pr-3 text-[14px] text-[#15324b] placeholder:text-[#7c94a3] focus:border-[#238c80] focus:outline-none"
-                  />
-                </div>
               </div>
             </div>
 
-            <div className="overflow-auto rounded-[12px] border border-[#d8e6e9] bg-white">
-              <table className="w-full min-w-[940px] border-collapse text-left">
-                <thead>
-                  <tr className="bg-[#e8f1f4] text-[12px] font-bold tracking-[0.035em] text-[#334e64] uppercase">
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">No.</th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">
-                      Tingkat UPG
-                    </th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">
-                      Nama satker
-                    </th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">
-                      Wilayah / Induk UPG Tk. 2
-                    </th>
-                    <th className="px-3.5 py-3.5 text-center whitespace-nowrap">
-                      Jumlah risiko
-                    </th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">
-                      Status penilaian
-                    </th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">
-                      Skor & monitoring
-                    </th>
-                    <th className="px-3.5 py-3.5 whitespace-nowrap">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRows.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={8}
-                        className="px-4 py-8 text-center text-[14px] text-[#536c7d]"
-                      >
-                        Tidak ada satker yang sesuai filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredRows.map((row, idx) => {
-                      const parentUpg2 = getParentUpg2Satker(row.satker);
-                      const childCount =
-                        row.satker.upgLevel === 'UPG Tingkat 2'
-                          ? getChildSatkersByUpg2(row.satker.uniqueId).length
-                          : 0;
-                      const monitoringBadgeClass =
-                        row.statusMonitoring === 'Selesai Monitoring'
-                          ? 'bg-[#dff3ea] text-[#1b6252]'
-                          : row.statusMonitoring === 'Perlu Perbaikan'
-                            ? 'bg-[#fde8e8] text-[#9b1c24]'
-                            : row.statusMonitoring === 'Dalam Proses Evaluasi'
-                              ? 'bg-[#e6eef8] text-[#2c5282]'
-                              : 'bg-[#eef6f6] text-[#536c7d]';
-                      return (
-                        <tr
-                          key={row.satker.uniqueId}
-                          className="border-t border-[#e4edf0] transition-colors hover:bg-[#f4f9fa]"
-                        >
-                          <td className="font-mono-num px-3.5 py-3.5 text-[14px] text-[#536c7d]">
-                            {idx + 1}
-                          </td>
-                          <td className="px-3.5 py-3.5 text-[13px] font-semibold whitespace-nowrap text-[#245e76]">
-                            {row.satker.upgLevel}
-                          </td>
-                          <td className="px-3.5 py-3.5 text-[14px] font-semibold text-[#15324b]">
-                            {row.satker.namaSatker}
-                          </td>
-                          <td className="px-3.5 py-3.5 text-[12.5px] text-[#536c7d]">
-                            {row.satker.upgLevel === 'UPG Tingkat 3' &&
-                            parentUpg2 ? (
-                              <div>
-                                <div className="font-semibold text-[#15324b]">
-                                  {parentUpg2.namaSatker}
-                                </div>
-                                {row.satker.wilayah && (
-                                  <div className="text-[11.5px] text-[#536c7d]">
-                                    {row.satker.wilayah}
-                                  </div>
-                                )}
-                              </div>
-                            ) : row.satker.upgLevel === 'UPG Tingkat 2' ? (
-                              <div>
-                                <div className="font-semibold text-[#15324b]">
-                                  {row.satker.wilayah ?? 'Wilayah Banding'}
-                                </div>
-                                <div className="text-[11.5px] text-[#158573]">
-                                  {childCount} satker di bawahnya
-                                </div>
-                              </div>
-                            ) : (
-                              <span>
-                                {row.satker.wilayah ?? 'Tingkat Pusat'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="font-mono-num px-3.5 py-3.5 text-center text-[13.5px] font-bold text-[#15324b] whitespace-nowrap">
-                            <div>{row.jumlahRisiko}</div>
-                            <span
-                              className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                                row.jumlahRisiko >= MIN_REQUIRED_RISKS
-                                  ? 'bg-[#dff3ea] text-[#1b6252]'
-                                  : 'bg-[#fff0dc] text-[#77501c]'
-                              }`}
-                            >
-                              {row.jumlahRisiko >= MIN_REQUIRED_RISKS
-                                ? '≥ 10 risiko'
-                                : '< 10 risiko'}
-                            </span>
-                          </td>
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            <span
-                              className={`inline-block rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap ${
-                                row.statusPenilaian === 'SELESAI'
-                                  ? 'bg-[#dff3ea] text-[#1b6252]'
-                                  : 'bg-[#fff0dc] text-[#77501c]'
-                              }`}
-                            >
-                              {row.statusPenilaian === 'SELESAI'
-                                ? 'Selesai'
-                                : 'Belum selesai'}
-                            </span>
-                          </td>
-                          <td className="px-3.5 py-3.5 text-[12.5px]">
-                            <div className="font-mono-num font-bold text-[#15324b]">
-                              {row.skorPpg.toFixed(2)}%
-                            </div>
-                            <span
-                              className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${monitoringBadgeClass}`}
-                            >
-                              {row.statusMonitoring}
-                            </span>
-                          </td>
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setDetailSatker(row.satker)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] border border-[#cbdde2] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#15324b] transition-colors hover:bg-[#eef6f6]"
-                              >
-                                <Eye className="h-3.5 w-3.5 text-[#158573]" />
-                                <span>Detail</span>
-                              </button>
-                              {onEvaluateSatker && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onEvaluateSatker(row.satker.uniqueId)
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] bg-[#158573] px-2.5 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-[#116d5e]"
-                                >
-                                  <ClipboardCheck className="h-3.5 w-3.5" />
-                                  <span>Evaluasi</span>
-                                </button>
-                              )}
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onOpenRiskFormForSatker(row.satker.uniqueId)
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] border border-[#cbdde2] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#15324b] transition-colors hover:bg-[#eef6f6]"
-                                >
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                  <span>Edit</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+            {renderEvaluatorTable(
+              filteredRows,
+              'Tidak ada satker yang sesuai filter.',
+              'Evaluasi',
+              true
+            )}
           </section>
         </main>
 
